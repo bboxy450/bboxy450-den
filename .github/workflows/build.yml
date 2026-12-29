@@ -1,0 +1,37 @@
+name: Standalone Den
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            name: linux-x64
+          - os: windows-2025
+            name: windows-x64
+          - os: macos-15
+            name: macos-arm64
+          - os: macos-15-intel
+            name: macos-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked --bin bboxy450-den
+      - run: python smoke.py target/release/bboxy450-den${{ runner.os == 'Windows' && '.exe' || '' }}
+      - shell: python
+        run: |
+          from zipfile import ZipFile, ZIP_DEFLATED
+          import pathlib
+          binary = pathlib.Path("target/release/bboxy450-den${{ runner.os == 'Windows' && '.exe' || '' }}")
+          with ZipFile("bboxy450-den-${{ matrix.name }}.zip","w",ZIP_DEFLATED) as out:
+              out.write(binary, binary.name)
+              for name in ("Moon.den","LICENSE","LICENSE-MIT","LICENSE-APACHE","NOTICE","README.md","SKILL.md","ATTRIBUTION.md"):
+                  out.write(name)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: bboxy450-den-*.zip
+          if-no-files-found: error
