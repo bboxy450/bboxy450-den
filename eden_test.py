@@ -19,6 +19,13 @@ with tempfile.TemporaryDirectory(dir="/tmp" if os.name=="posix" else None) as t:
     graph=json.loads(subprocess.check_output([exe,"graph",Path(__file__).with_name("Studio.den").name],cwd=Path(__file__).resolve().parent))
     steps=graph["nodes"][0]["steps"]
     assert steps[0]["prompt"].startswith("Design") and steps[1]["needs"]==["Design.plan"]
+    if os.name=="nt":
+        for command in ["make a studio","Studio.den","schema"]:
+            result=subprocess.run([exe,command],cwd=t,env=env,capture_output=True,text=True,timeout=10)
+            assert result.returncode==2 and "WSL" in result.stderr,result
+        assert not (root/"start.den").exists() and not (root/".bboxy").exists()
+        print("Windows graph and explicit Unix-only launch boundary passed")
+        sys.exit(0)
     scripted(sample.replace('run "Executor"','run "BadRole"'))
     assert len({r["session"] for r in call("make a studio",ok=False)})==1
     assert not (root/"start.den").exists()

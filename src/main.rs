@@ -443,7 +443,19 @@ fn graph(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<bool, Str
 }
 
 mod distill;
+#[cfg(unix)]
 mod eden;
+
+#[cfg(not(unix))]
+mod eden {
+    const UNAVAILABLE: &str = "The embedded harness needs Unix. On Windows use the Linux x64 build inside WSL. Native check, graph, MCP and Python remain available.";
+    pub fn run(_: Vec<String>) -> Result<bool, String> {
+        Err(UNAVAILABLE.into())
+    }
+    pub fn submit(_: &str, _: &str) -> Result<(), String> {
+        Err(UNAVAILABLE.into())
+    }
+}
 mod local;
 mod setup;
 mod standalone;
@@ -461,8 +473,13 @@ fn run() -> Result<bool, String> {
             return eden::run(std::env::args().skip(1).collect());
         }
         Some(verb) if verb == "schema" => {
-            println!("{}", bboxy450_harness::protocol::schema_value());
-            return Ok(true);
+            #[cfg(unix)]
+            {
+                println!("{}", bboxy450_harness::protocol::schema_value());
+                return Ok(true);
+            }
+            #[cfg(not(unix))]
+            return eden::run(Vec::new());
         }
         Some(verb) if verb == "install" && args.next().is_none() => {
             return setup::install().map(|()| true);
@@ -490,6 +507,8 @@ fn run() -> Result<bool, String> {
             return Ok(true);
         }
         Some(verb) if verb == OsStr::new("--help") => {
+            #[cfg(not(unix))]
+            println!("Native Windows supports local Den tools. Use the Linux build in WSL for prompts, Grimoire runs and schema.");
             println!("{USAGE}");
             return Ok(true);
         }
@@ -629,6 +648,7 @@ fn grouped(n: usize) -> String {
 }
 
 fn main() -> ExitCode {
+    #[cfg(unix)]
     if std::env::args_os().nth(1).as_deref() == Some(OsStr::new("-p")) {
         std::process::exit(bbt_rt::handle().block_on(bboxy450_harness::frontends::headless::cli()));
     }

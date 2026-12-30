@@ -91,11 +91,11 @@ default-features = false
 name = "verify_inbox"
 path = "verification/verify.rs"
 
-[dependencies.bboxy450-harness]
+[target.'cfg(unix)'.dependencies.bboxy450-harness]
 git = "https://github.com/bboxy450/bboxy450-harness"
 rev = "82abbc0723f4f059f093d1320ef16970aa6c1b67"
 
-[dependencies.bboxy450-rt]
+[target.'cfg(unix)'.dependencies.bboxy450-rt]
 version = "=0.2.0"
 
 [profile.dev]

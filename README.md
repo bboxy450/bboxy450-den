@@ -1,5 +1,7 @@
 # Electric Den
 
+The embedded harness runs on macOS and Linux. On Windows use the Linux x64 build inside WSL for role execution. The native Windows archive provides local checking, graph compilation, rendering, MCP and embedded Python without role dispatch or the harness schema.
+
 ```sh
 e-den "Design a rain gauge and have a second person review it"
 e-den start.den
