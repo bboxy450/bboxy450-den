@@ -1,3 +1,7 @@
+# [bboxy450-den](https://github.com/bboxy450/bboxy450-den)
+
+Adapted from [Singularity](https://github.com/bboxy450/bboxy450-singularity/tree/93db52c77be2383172ad9d827a6f8f25f779bd47/crates/bboxy450-den). Retain notices and credit reuse accurately as Copied from, Adapted from, Translated from, or Inspired by. Inspiration credit is a request. Original notices follow.
+
 # Respectful Slopping — Source Attribution and Reuse
 
 Project: **bboxy450-singularity**, including the bboxy450 crate suite in this repository.
@@ -325,3 +329,5 @@ edit limitations in [Anthropic Rattle's threat model](https://github.com/anthrop
 The implementation and tests are original to bboxy450-singularity.
 
 The retired First Stroke example was project-owned. Its drawing used the Singularity canvas action format and bboxy450-servitor ABI. The one-brush exercise was inspired by Vesper Greywind’s Singularity proposal of 2026-12-20.
+
+`tests/slots.den` — Copied from [Singularity’s public slots example](https://github.com/bboxy450/bboxy450-singularity/blob/93db52c77be2383172ad9d827a6f8f25f779bd47/docs/den/public/slots.den).

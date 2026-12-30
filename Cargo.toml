@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.100"
 name = "bboxy450-den"
-version = "0.2.1"
+version = "0.2.2"
 authors = ["Boxy <bboxy450@gmail.com>"]
 build = false
 autolib = false
@@ -24,7 +24,7 @@ autobenches = false
 description = "Parser and bounded soundness checker for Den specifications"
 readme = "README.md"
 license-file = "LICENSE"
-repository = "https://github.com/bboxy450/bboxy450-singularity"
+repository = "https://github.com/bboxy450/bboxy450-den"
 
 [lib]
 name = "bboxy450_den"
@@ -61,6 +61,18 @@ path = "tests/records.rs"
 [dependencies.bboxy450-tlc]
 version = "0.2.0"
 
+[dependencies.monty]
+version = "=1.8.0-beta.4"
+
+[dependencies.monty-alloc]
+version = "=1.8.0-beta.4"
+
+[dependencies.monty-types]
+version = "=1.8.0-beta.4"
+
+[dependencies.toml_edit]
+version = "0.25"
+
 [dependencies.serde_json]
 version = "1"
 
@@ -74,3 +86,7 @@ version = "0.2.0"
 version = "=0.2.0"
 features = ["model"]
 default-features = false
+
+[[example]]
+name = "verify_inbox"
+path = "verification/verify.rs"

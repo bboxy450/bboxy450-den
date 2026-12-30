@@ -61,7 +61,7 @@ fn json_string(value: &str) -> String {
     result
 }
 
-const USAGE: &str = "usage: bboxy450-den init [--skill]\n       bboxy450-den mcp\n       bboxy450-den check [--json] [--root DIR] PATH...\n       bboxy450-den render --markdown [--out DIR] [--overwrite] [--no-mermaid] PATH...\n       bboxy450-den lean --out DIR [--expect-fail] PATH...\n       bboxy450-den replay SPEC TRACE...\n       bboxy450-den next SPEC [TRACE]\n       bboxy450-den graph ROOT [--bind LOCATOR FILE]... [--choose QUESTION LOCATOR]...\n       bboxy450-den evidence [--check] [--root DIR] [--today YYYY-MM-DD] [--hash LOCATOR]... [PATH...]";
+const USAGE: &str = "usage: bboxy450-den install\n       bboxy450-den init [--skill]\n       bboxy450-den mcp\n       bboxy450-den distill [SUBJECT_DIR --out REPORT.html]\n       bboxy450-den check [--json] [--root DIR] PATH...\n       bboxy450-den render --markdown [--out DIR] [--overwrite] [--no-mermaid] PATH...\n       bboxy450-den lean --out DIR [--expect-fail] PATH...\n       bboxy450-den replay SPEC TRACE...\n       bboxy450-den next SPEC [TRACE]\n       bboxy450-den graph ROOT [--bind LOCATOR FILE]... [--choose QUESTION LOCATOR]...\n       bboxy450-den evidence [--check] [--root DIR] [--today YYYY-MM-DD] [--hash LOCATOR]... [PATH...]";
 
 /// `replay SPEC TRACE...`: each trace file is a recorded run in scenario-step
 /// syntax; exit 1 when the spec does not allow one of them.
@@ -385,14 +385,36 @@ fn graph(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<bool, Str
             return Err(format!("duplicate binding for {key}"));
         }
     }
-    match bboxy450_den::graph::compile(
+    match bboxy450_den::graph::compile_bundle(
         &root,
-        |id| fs::read_to_string(files.get(id).ok_or("unbound input")?).map_err(|e| e.to_string()),
+        |id, _| {
+            fs::read_to_string(files.get(id).ok_or("unbound input")?).map_err(|e| e.to_string())
+        },
         |q| {
             choices
                 .get(q)
                 .cloned()
                 .ok_or_else(|| format!("selection required for {q}"))
+        },
+        |name| {
+            use std::io::Read;
+            let base = fs::canonicalize(&root).map_err(|e| e.to_string())?;
+            let dir = base.parent().ok_or("missing bundle root")?;
+            let path = dir.join(name).canonicalize().map_err(|e| e.to_string())?;
+            if !path.starts_with(dir) || !path.is_file() {
+                return Err("expected file within bundle".into());
+            }
+            let mut bytes = Vec::new();
+            const LIMIT: u64 = 32 << 20;
+            fs::File::open(path)
+                .map_err(|e| e.to_string())?
+                .take(LIMIT + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|e| e.to_string())?;
+            if bytes.len() as u64 > LIMIT {
+                return Err("attachment exceeds 32 MiB".into());
+            }
+            Ok(bytes)
         },
     ) {
         Ok(json) => {
@@ -406,11 +428,19 @@ fn graph(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<bool, Str
     }
 }
 
+mod distill;
+mod local;
+mod setup;
 mod standalone;
+
+#[global_allocator]
+static ALLOC: monty_alloc::LimitedAllocator = monty_alloc::LimitedAllocator;
 
 fn run() -> Result<bool, String> {
     let mut args = std::env::args_os().skip(1);
     match args.next() {
+        Some(verb) if verb == "install" && args.next().is_none() => return setup::install().map(|()| true),
+        Some(verb) if verb == "python-worker" && args.next().is_none() => return local::worker().map(|()| true),
         Some(verb) if verb == OsStr::new("init") => {
             let global = match args.next() {
                 None => false,
@@ -430,6 +460,7 @@ fn run() -> Result<bool, String> {
             println!("{USAGE}");
             return Ok(true);
         }
+        Some(verb) if verb == OsStr::new("distill") => return distill::run(args),
         Some(verb) if verb == OsStr::new("graph") => return graph(args),
         Some(verb) if verb == OsStr::new("next") => {
             let spec = fs::read_to_string(args.next().ok_or(USAGE)?).map_err(|e| e.to_string())?;
