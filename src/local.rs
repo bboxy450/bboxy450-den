@@ -18,7 +18,7 @@ use std::{
 
 const ROOT: &str = ".bboxy";
 const LIMIT: usize = 1024 * 1024;
-const PY: &str = "Embedded Monty Python subset. Inside Eden use eden.dispatch(source) with a complete new Den task to queue a role. Pass source and optionally paths to load Den records into the records dictionary. Returns stdout and the final expression. No host imports, filesystem or network. 3 seconds, 64 MiB.";
+const PY: &str = "Embedded Monty Python subset. Inside Eden inspect eden.subscriptions and use eden.emit(event, id, payload) for an observed event with stable id and string fields. Use eden.dispatch(source) with a complete new Den task to queue a role. Pass source and optionally paths to load Den records into the records dictionary. Returns stdout and the final expression. No host imports, filesystem or network. 3 seconds, 64 MiB.";
 const TOOLS: &[(&str, &str, &[&str])] = &[
     (
         "orient",
@@ -262,6 +262,13 @@ fn python(source: &str, paths: Option<&Value>) -> Result<Value, String> {
             records[key] = json!(value);
         }
     }
+    let mut subscriptions = json!([]);
+    #[cfg(unix)]
+    if source.contains("eden.")
+        && let Some(run) = std::env::args().nth(2)
+    {
+        subscriptions = crate::eden::subscriptions(&run)?;
+    }
     let mut child = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
         .arg("python-worker")
         .stdin(Stdio::piped())
@@ -271,7 +278,7 @@ fn python(source: &str, paths: Option<&Value>) -> Result<Value, String> {
         .map_err(|e| e.to_string())?;
     let sent = serde_json::to_writer(
         child.stdin.take().unwrap(),
-        &json!({"source":source,"records":records}),
+        &json!({"source":source,"records":records,"subscriptions":subscriptions}),
     );
     let result = child.wait_with_output().map_err(|e| e.to_string())?;
     sent.map_err(|e| e.to_string())?;
@@ -282,12 +289,21 @@ fn python(source: &str, paths: Option<&Value>) -> Result<Value, String> {
             .collect());
     }
     let mut response: Value = serde_json::from_slice(&result.stdout).map_err(|e| e.to_string())?;
-    if let Some(tasks) = response.get_mut("dispatch").map(Value::take) {
+    if let Some(tasks) = response
+        .as_object_mut()
+        .and_then(|o| o.remove("dispatch"))
+        .filter(|v| v.as_array().is_some_and(|a| !a.is_empty()))
+    {
         let run = std::env::args()
             .nth(2)
             .ok_or("dispatch requires an active Eden run")?;
         for task in tasks.as_array().ok_or("expected tasks")? {
-            crate::eden::submit(&run, task.as_str().ok_or("expected task source")?)?;
+            #[cfg(unix)]
+            if let Some(data) = task.get("delivery") {
+                crate::eden::emit(&run, data)?;
+                continue;
+            }
+            crate::eden::submit(&run, task["task"].as_str().ok_or("expected task source")?)?;
         }
     }
     Ok(response)
@@ -316,18 +332,26 @@ pub fn worker() -> Result<(), String> {
         ..Default::default()
     };
     let mut runner = monty::MontyRun::new(
-        if code.contains("eden.dispatch") {
-            format!("import json\nclass Eden:\n    def __init__(self):\n        self.tasks = []\n    def dispatch(self, source):\n        self.tasks.append(source)\neden = Eden()\n{code}\nprint('\\n' + json.dumps(eden.tasks))")
-        } else {code.to_owned()},
+        if code.contains("eden.") {
+            format!(
+                "{}\n{code}\nprint('\\n' + json.dumps(eden.requests))",
+                include_str!("eden.py")
+            )
+        } else {
+            code.to_owned()
+        },
         "den.py",
-        vec!["records".into()],
+        vec!["records".into(), "_subscriptions".into()],
         CompileOptions::default(),
     )
     .map_err(|e| e.to_string())?;
     let mut stdout = String::new();
     let value = runner
         .run(
-            vec![MontyObject::dict(records)],
+            vec![
+                MontyObject::dict(records),
+                MontyObject::string(request["subscriptions"].to_string()),
+            ],
             ResourceTracker::new(limits),
             PrintWriter::collect_string(&mut stdout),
         )
@@ -336,7 +360,7 @@ pub fn worker() -> Result<(), String> {
     if value.len() + stdout.len() > LIMIT {
         return Err("output exceeds 1 MiB".into());
     }
-    if code.contains("eden.dispatch") {
+    if code.contains("eden.") {
         let (output, tasks) = stdout
             .trim_end()
             .rsplit_once('\n')

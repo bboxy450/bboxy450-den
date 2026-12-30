@@ -119,6 +119,13 @@ impl Graph {
             if kind == "grimoire" {
                 let ports =
                     |items: &[&str]| items.iter().map(|s| quote(s)).collect::<Vec<_>>().join(",");
+                let subscriptions = crate::subscriptions(&steps);
+                if !subscriptions.is_empty() {
+                    payload.push_str(&format!(
+                        r#","subscriptions":{}"#,
+                        serde_json::json!(subscriptions)
+                    ));
+                }
                 let json = steps
                     .iter()
                     .map(|step| {

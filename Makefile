@@ -4,6 +4,7 @@ test:
 	cargo build --locked --bin e-den
 	python3 smoke.py target/debug/e-den
 	python3 eden_test.py target/debug/e-den
+	python3 subscription_test.py target/debug/e-den
 
 .PHONY: test-formal test-den-install
 test: test-formal

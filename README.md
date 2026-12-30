@@ -34,6 +34,39 @@ task Review {
 
 A normal run drains its queue and exits. Add `lifetime "live"` beside the Grimoire intent to keep the host listening. The host prints its run directory. Write a task there under `queue/` using atomic rename, or create `stop.den` in the run directory to drain active roles and stop. A live host needs its process to stay running. There is no automatic recovery of interrupted turns. Dispatch can continue indefinitely, so review the instructions and provider limits before starting.
 
+## Watch for events
+
+Run `e-den Releases.den --json` from a project directory. The host prints a run ID on stderr and waits without starting a role. Read `e-den graph Releases.den` for the subscription list. In another terminal in that directory, replace RUN with the printed ID and deliver a sample release using a configured harness profile.
+
+```sh
+echo '{"tag":"v7","channel":"stable"}' | e-den emit RUN Published vendor/7
+```
+
+Stable starts Review, then Announce. Preview starts Note. Other channels leave a receipt without starting work. See [Releases.den](Releases.den) for the complete graph.
+
+```den
+event Published {
+  source "New releases of bboxy450/bboxy450-den on GitHub"
+  fields "tag", "channel"
+}
+subscribe Stable {
+  on "Published"
+  when "channel=stable"
+  trigger "Review"
+}
+```
+
+The harness chooses how to observe the source. Connect a webhook, poll an API or replay fixtures. Eden itself makes no connection to GitHub. To have a role arrange the binding, add an ordinary startup step outside the triggered branches. Its Den MCP Python tool can inspect and emit events.
+
+```python
+print(eden.subscriptions)
+eden.emit("Published", "vendor/8", {"tag":"v8", "channel":"preview"})
+```
+
+Use stable provider IDs. Each run stores one immutable receipt per event name and ID under `events/`. An identical retry returns the same path regardless of field order. Changed data for the same identity fails. Receipt means stored. Inspect the run's tasks, JSON stream and inbox for results. Stop with `stop.den` as above. A stopped or crashed host does not resume automatically.
+
+Payloads must contain exactly the declared string fields. Omit fields for an empty object. The event envelope is limited to 64 KiB. Omit `when` to accept every delivery or use one exact, case-sensitive `field=value` test. Multiple subscriptions can match one event. Each targets a distinct step and its descendants. Separate subscriptions cannot join. Treat payloads as untrusted data and validate provider identity in the adapter. Use a private project directory.
+
 ## Render a run
 
 `e-den schema` prints the harness protocol schema. `e-den Studio.den --json` emits newline-delimited envelopes. Group by session and epoch and order by sequence number (`seq`). Record the stream for replay. Completed items carry the final text. Transient token deltas are absent. Closing a pipe leaves the host draining each child. A stalled pipe can apply backpressure. The bundled CLI does not include Singularity's viewer, browser, servitor host, Wormhole relay or managed swarm authority.

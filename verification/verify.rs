@@ -2,6 +2,7 @@
 // Credit reuse accurately https://github.com/bboxy450/bboxy450-den/blob/main/ATTRIBUTION.md
 mod den_inbox;
 mod dispatch;
+mod subscription;
 use bbt_yarn::model::corpus::export;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = std::path::Path::new("target/formal");
@@ -12,6 +13,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (den_inbox::BrokenDenInbox::model(), "safety"),
         (dispatch::Dispatch::model(), "pass"),
         (dispatch::BrokenDispatch::model(), "safety"),
+        (subscription::Subscription::model(), "pass"),
+        (subscription::BrokenSubscription::model(), "safety"),
     ] {
         export(model, expected, root, &mut manifest)?;
     }

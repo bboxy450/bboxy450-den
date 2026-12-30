@@ -51,9 +51,14 @@ with tempfile.TemporaryDirectory(dir="/tmp" if os.name=="posix" else None) as t:
         run,=set(root.glob(".bboxy/runs/*"))-before
         child='module tasks.Child\ntask Child {\n title "Child"\n role Executor\n verify $ e-den check live.den\n brief "Review"\n}\n'
         req={"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"python_execute","arguments":{"source":"eden.dispatch("+repr(child)+")"}}}
-        def submit():
+        def submit(bad=False):
             result=subprocess.run([exe,"mcp",run.name],cwd=t,env=env,input=json.dumps(req)+"\n",text=True,capture_output=True,check=True,timeout=10)
-            assert not json.loads(result.stdout)["result"]["isError"],result.stdout
+            assert json.loads(result.stdout)["result"]["isError"]==bad,result.stdout
+        args=req["params"]["arguments"]
+        original=args["source"]
+        args["source"]=original.replace("Child","Studio_Design")
+        submit(True)
+        args["source"]=original
         submit()
         submit()
         for _ in range(150):

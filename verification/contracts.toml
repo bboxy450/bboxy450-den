@@ -1,7 +1,9 @@
 package = "bboxy450-den"
-sources = ["verification/den_inbox.rs", "src/standalone.rs", "src/local.rs", "smoke.py", "src/eden.rs", "verification/dispatch.rs"]
+sources = ["verification/den_inbox.rs", "src/standalone.rs", "src/local.rs", "smoke.py", "src/eden.rs", "verification/dispatch.rs", "verification/subscription.rs", "subscription_test.py", "src/eden.py", "src/record.rs", "src/graph.rs"]
 bounds = "One reader, subscription, pending change and emission bits initially false. Subscribe snapshots, publish marks changed, sample consumes a subscribed change, unsubscribe resets. No fairness or latency guarantee."
 safety = "Only subscribed readers receive an update. BrokenDenInbox samples without a subscription."
 implementation_only = "smoke.py exercises real stdio, filesystem, setup, Python and config conflicts. Parser and renderer use implementation tests. No process or filesystem refinement claim."
 
 dispatch = "One plan, initially invalid, stopped, viewer attached. Validate all roles and records before launching. Viewer loss preserves admission. BrokenDispatch allows detached launch before validation. Atomic actions, no fairness. Process tests cover actual ordering and child completion. No claim of crash recovery."
+
+subscription = "One run, event ID and subscription. Provider Match or Miss atomically creates an immutable receipt. Host Schedule starts a matching branch once. Stop precludes later starts when observed. Broken control schedules nonmatches and duplicates. No fairness assumed for safety. Progress needs a running host, available role and fair sampling. subscription_test.py checks multiple IDs, event data, dependencies and stop. Does not model external delivery, disk errors, multi-process crash recovery or authentication."

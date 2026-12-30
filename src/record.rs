@@ -870,7 +870,10 @@ fn check(record: &Record) -> Vec<Diagnostic> {
     };
     for (fields, code) in [(&record.fields, "X206"), (&record.managed, "X356")] {
         for (index, field) in fields.iter().enumerate() {
-            if code == "X206" && record.kind == "grimoire" && field.name == "step" {
+            if code == "X206"
+                && record.kind == "grimoire"
+                && matches!(field.name.as_str(), "step" | "event" | "subscribe")
+            {
                 continue;
             }
             let repeated = fields[..index]
@@ -965,9 +968,175 @@ fn check(record: &Record) -> Vec<Diagnostic> {
     diagnostics
 }
 
+/// A host decides how to observe the source. The graph decides which steps fire.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Subscription<'a> {
+    pub name: &'a str,
+    pub event: &'a str,
+    pub source: &'a str,
+    pub fields: Vec<&'a str>,
+    pub when: Option<(&'a str, &'a str)>,
+    pub trigger: &'a str,
+}
+
+pub fn subscriptions(steps: &[Step<'_>]) -> Vec<serde_json::Value> {
+    steps
+        .iter()
+        .filter_map(|s| {
+            s.subscription
+                .as_ref()
+                .filter(|sub| sub.trigger == s.name)
+                .map(Subscription::description)
+        })
+        .collect()
+}
+
+impl Subscription<'_> {
+    pub fn description(&self) -> serde_json::Value {
+        serde_json::json!({"name":self.name,"event":self.event,"source":self.source,
+            "fields":self.fields,"when":self.when.map(|(key,value)|serde_json::json!({"field":key,"equals":value})),
+            "trigger":self.trigger})
+    }
+}
+
+fn identifier(s: &str) -> bool {
+    s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+fn bind<'a>(record: &'a Record, steps: &mut [Step<'a>]) -> Result<(), Diagnostic> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let bad = |f: &Field, msg: String| {
+        Pos{line:f.line,column:f.column}.diagnostic(
+        "X360",&record.name,msg,"declare event Name { source, fields } and subscribe Name { on, optional when, trigger } with quoted values")
+    };
+    let mut events = BTreeMap::new();
+    let mut routes = BTreeMap::new();
+    let mut names = BTreeSet::new();
+    for f in record
+        .fields
+        .iter()
+        .filter(|f| matches!(f.name.as_str(), "event" | "subscribe"))
+    {
+        let Value::Nested { head, fields } = &f.value else {
+            return Err(bad(f, format!("expected named {} block", f.name)));
+        };
+        let name = head.as_str();
+        if !identifier(name) || !names.insert(name) {
+            return Err(bad(f, format!("invalid or duplicate declaration {name}")));
+        }
+        let mut values = BTreeMap::new();
+        for part in fields {
+            let key = part.name.as_str();
+            let allowed = if f.name == "event" {
+                matches!(key, "source" | "fields")
+            } else {
+                matches!(key, "on" | "when" | "trigger")
+            };
+            if !allowed || values.contains_key(key) {
+                return Err(bad(part, format!("unknown or duplicate field {key}")));
+            }
+            let items = part
+                .value
+                .items()
+                .iter()
+                .map(|v| match v {
+                    Value::Text(s) if !s.trim().is_empty() => Ok(s.as_str()),
+                    _ => Err(bad(part, format!("expected quoted {key}"))),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            if key != "fields" && items.len() != 1 {
+                return Err(bad(part, format!("expected one {key}")));
+            }
+            values.insert(key, items);
+        }
+        let get = |key: &str| {
+            values
+                .get(key)
+                .and_then(|vs| vs.first().copied())
+                .ok_or_else(|| bad(f, format!("{name} needs {key}")))
+        };
+        if f.name == "event" {
+            let source = get("source")?;
+            let keys = values.remove("fields").unwrap_or_default();
+            let mut unique = BTreeSet::new();
+            if keys.iter().any(|k| !identifier(k) || !unique.insert(*k)) {
+                return Err(bad(f, "invalid or duplicate payload field".into()));
+            }
+            events.insert(name, (source, keys, f));
+        } else {
+            let trigger = get("trigger")?;
+            if !steps.iter().any(|s| s.name == trigger)
+                || routes
+                    .insert(trigger, (name, get("on")?, get("when").ok(), f))
+                    .is_some()
+            {
+                return Err(bad(
+                    f,
+                    format!("unknown or multiply subscribed step {trigger}"),
+                ));
+            }
+        }
+    }
+    let mut used = BTreeSet::new();
+    let mut active: BTreeMap<&str, Subscription<'a>> = BTreeMap::new();
+    for step in steps {
+        if let Some(&(name, event, condition, f)) = routes.get(step.name) {
+            let (source, keys, _) = events
+                .get(event)
+                .ok_or_else(|| bad(f, format!("unknown event {event}")))?;
+            let when = if let Some(test) = condition {
+                let (k, v) = test
+                    .split_once('=')
+                    .ok_or_else(|| bad(f, "expected field=value".into()))?;
+                if !keys.contains(&k) || v.is_empty() {
+                    return Err(bad(f, format!("invalid condition {test}")));
+                }
+                Some((k, v))
+            } else {
+                None
+            };
+            used.insert(event);
+            step.subscription = Some(Subscription {
+                name,
+                event,
+                source,
+                fields: keys.clone(),
+                when,
+                trigger: step.name,
+            });
+        }
+        for input in &step.needs {
+            if let Some(parent) = active.get(input.split('.').next().unwrap()) {
+                if step
+                    .subscription
+                    .as_ref()
+                    .is_some_and(|s| s.name != parent.name)
+                {
+                    return Err(bad(
+                        routes[parent.trigger].3,
+                        format!("{} joins independent subscriptions", step.name),
+                    ));
+                }
+                step.subscription = Some(parent.clone());
+            }
+        }
+        if let Some(sub) = &step.subscription {
+            active.insert(step.name, sub.clone());
+        }
+    }
+    for (name, (_, _, f)) in events {
+        if !used.contains(name) {
+            return Err(bad(f, format!("no subscription for {name}")));
+        }
+    }
+    Ok(())
+}
+
 /// A multiline `step Name { ... }`. Only ports participate in ordering.
 /// The runtime resolves the opaque run and check IDs after compilation.
 pub struct Step<'a> {
+    pub subscription: Option<Subscription<'a>>,
     pub context: Vec<(&'a str, &'a str)>,
     pub name: &'a str,
     pub run: &'a str,
@@ -992,10 +1161,7 @@ fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
         let Value::Nested { head, fields } = &field.value else {
             return Err(error(field, "expected step Name { ... }".into()));
         };
-        if !head.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-            || !head.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-            || !names.insert(head)
-        {
+        if !identifier(head) || !names.insert(head) {
             return Err(error(
                 field,
                 format!("invalid or repeated step name {head}"),
@@ -1051,6 +1217,7 @@ fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
             }
         }
         let step = Step {
+            subscription: None,
             context,
             name: head,
             run: id("run")?,
@@ -1114,6 +1281,7 @@ fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
             format!("dependency cycle blocks {}", step.name),
         ));
     }
+    bind(record, &mut ordered)?;
     Ok(ordered)
 }
 
@@ -1133,6 +1301,7 @@ fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
 /// | X356 | A `managed` field, or the `managed` block, is written twice |
 /// | X357 | A task status is not one the host knows |
 /// | X358 | Invalid graph target |
+/// | X360 | Invalid event, subscription or ambiguous trigger dependency |
 /// | X359 | Malformed grimoire step, unresolved input or dependency cycle |
 ///
 /// Any other malformed text is X101, as for a machine. Unknown fields are

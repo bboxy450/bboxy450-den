@@ -22,6 +22,7 @@ jobs:
       - run: cargo build --release --locked --bin e-den
       - run: python smoke.py target/release/e-den${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python eden_test.py target/release/e-den${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: python subscription_test.py target/release/e-den${{ runner.os == 'Windows' && '.exe' || '' }}
       - shell: python
         run: |
           from zipfile import ZipFile, ZIP_DEFLATED
@@ -29,7 +30,7 @@ jobs:
           binary = pathlib.Path("target/release/e-den${{ runner.os == 'Windows' && '.exe' || '' }}")
           with ZipFile("e-den-${{ matrix.name }}.zip","w",ZIP_DEFLATED) as out:
               out.write(binary, binary.name)
-              for name in ("HARNESS-NOTICE","HARNESS-LICENSE","Studio.den","Moon.den","LICENSE","LICENSE-MIT","LICENSE-APACHE","NOTICE","README.md","SKILL.md","ATTRIBUTION.md"):
+              for name in ("HARNESS-NOTICE","HARNESS-LICENSE","Studio.den","Releases.den","Moon.den","LICENSE","LICENSE-MIT","LICENSE-APACHE","NOTICE","README.md","SKILL.md","ATTRIBUTION.md"):
                   out.write(name)
       - uses: actions/upload-artifact@v4
         with:
