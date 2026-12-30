@@ -1,5 +1,7 @@
 # [bboxy450-den](https://github.com/bboxy450/bboxy450-den)
 
+Electric Den embeds the [bboxy450-harness headless runtime](https://github.com/bboxy450/bboxy450-harness/tree/82abbc0723f4f059f093d1320ef16970aa6c1b67) under its original terms. Keep its credit and notices attached.
+
 Adapted from [Singularity](https://github.com/bboxy450/bboxy450-singularity/tree/93db52c77be2383172ad9d827a6f8f25f779bd47/crates/bboxy450-den). Retain notices and credit reuse accurately as Copied from, Adapted from, Translated from, or Inspired by. Inspiration credit is a request. Original notices follow.
 
 # Respectful Slopping — Source Attribution and Reuse

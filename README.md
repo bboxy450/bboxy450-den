@@ -1,22 +1,61 @@
-# Den specification checker
+# Electric Den
+
+```sh
+e-den "Design a rain gauge and have a second person review it"
+e-den start.den
+```
+
+The first command asks the bundled headless bboxy450-harness for a Grimoire, checks it, saves it as `start.den` and runs it. The second command repeats that run. Use `--out garden.den` to choose another file. Existing files are preserved. For a single-word request, include a verb.
+
+Use trusted files and a configured harness provider. Model calls can cost money and the harness can use tools in the project. The local checker, graph and schema need no provider. Run `e-den graph Studio.den` to inspect the included example without launching anything.
+
+## How the graph runs
+
+A Grimoire step names its role with `run` and may select a local harness profile (including a configured ACP profile) with `profile "codex"`. A command-line `--profile` overrides it. Each step becomes a task under `.bboxy/runs/<run>/tasks/`. The host starts up to four independent roles concurrently. A dependent step waits for its predecessors to finish and write their answers into the shared project inbox. A task file can also run on its own.
+
+The fields `prompt`, `spec`, `goal`, `concern`, `resource`, `access`, `cloud`, `constraint` and `cost` are quoted instructions. They confer no permissions, provision no resources and impose no spending limits. The compiler validates role names at dispatch, dependencies and declared outputs. A finished turn does not certify the work against `check`. Review the answer. Keep unrelated projects in separate directories.
+
+## Dispatch from Python
+
+An active role can use the den MCP server's embedded `python_execute` tool. A new name queues another checked task for this run. The same name and source are idempotent. Each child gets the same tool.
+
+```python
+eden.dispatch('''module tasks.Review
+task Review {
+  title "Review the gauge"
+  role Executor
+  verify $ e-den check Studio.den
+  brief "Read the inbox and identify a measurement error."
+}
+''')
+```
+
+A normal run drains its queue and exits. Add `lifetime "live"` beside the Grimoire intent to keep the host listening. The host prints its run directory. Write a task there under `queue/` using atomic rename, or create `stop.den` in the run directory to drain active roles and stop. A live host needs its process to stay running. There is no automatic recovery of interrupted turns. Dispatch can continue indefinitely, so review the instructions and provider limits before starting.
+
+## Render a run
+
+`e-den schema` prints the harness protocol schema. `e-den Studio.den --json` emits newline-delimited envelopes. Group by session and epoch and order by sequence number (`seq`). Record the stream for replay. Completed items carry the final text. Transient token deltas are absent. Closing a pipe leaves the host draining each child. A stalled pipe can apply backpressure. The bundled CLI does not include Singularity's viewer, browser, servitor host, Wormhole relay or managed swarm authority.
+
+## Optional client setup
+
 
 Download [standalone builds](https://github.com/bboxy450/bboxy450-den/releases).
 Extract the archive and put the executable on your PATH.
 
-Run bboxy450-den install from the binary's permanent location. It detects existing
+Run e-den install from the binary's permanent location. It detects existing
 Codex, Claude Code, Gemini CLI and Cursor profiles, registers the stdio MCP server
 and adds the Den skill. Conflicting and linked configs are skipped and reported.
 Restart the client. To uninstall, remove the den entry and the generated Den skill
 in each registered profile. Project records remain in place.
 
-For a local project run bboxy450-den init. Use init --skill to add only the shared
+For a local project run e-den init. Use init --skill to add only the shared
 skill alongside project setup. No Git repository or account is required. Other MCP
-clients can import .bboxy/den.mcp.json or launch bboxy450-den mcp in the project
+clients can import .bboxy/den.mcp.json or launch e-den mcp in the project
 directory. Check the reported project path with orient.
 
-Start from the project's .bboxy. Preserve existing files. Use den_check and den_render on inline source when available, or bboxy450-den check PATH. Read diagnostics and test a failing control. Only report the bounds actually checked.
+Start from the project's .bboxy. Preserve existing files. Use den_check and den_render on inline source when available, or e-den check PATH. Read diagnostics and test a failing control. Only report the bounds actually checked.
 
-For an interactive report on any subject run bboxy450-den distill for instructions. Write linked Den recipes then run bboxy450-den distill SUBJECT --out atlas.html to render the map offline.
+For an interactive report on any subject run e-den distill for instructions. Write linked Den recipes then run e-den distill SUBJECT --out atlas.html to render the map offline.
 
 Start with orient and knowledge_orient. Paths are relative to the current project's .bboxy.
 Use knowledge_list, knowledge_fetch and knowledge_write for new Den records. Existing files are preserved.
@@ -39,12 +78,12 @@ Origin: bboxy450-singularity, https://github.com/bboxy450/bboxy450-singularity.
 Credit reuse accurately: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md.
 
 ```
-bboxy450-den check [--json] [--root DIR] PATH...
-bboxy450-den next SPEC [TRACE]
-bboxy450-den graph ROOT [--bind LOCATOR FILE]... [--choose QUESTION LOCATOR]...
-bboxy450-den lean --out DIR [--expect-fail] PATH...
-bboxy450-den replay SPEC TRACE...
-bboxy450-den evidence [--check] [--root DIR] [--today YYYY-MM-DD] [--hash LOCATOR]... [PATH...]
+e-den check [--json] [--root DIR] PATH...
+e-den next SPEC [TRACE]
+e-den graph ROOT [--bind LOCATOR FILE]... [--choose QUESTION LOCATOR]...
+e-den lean --out DIR [--expect-fail] PATH...
+e-den replay SPEC TRACE...
+e-den evidence [--check] [--root DIR] [--today YYYY-MM-DD] [--hash LOCATOR]... [PATH...]
 ```
 
 `check` is the commit gate and never runs another tool. `lean` and `replay` are below.
@@ -197,14 +236,14 @@ Use parentheses to delimit a quantified subexpression.
 
 ## Compiling agent context
 
-`bboxy450-den next SPEC [TRACE]` checks a standalone machine and replays an
+`e-den next SPEC [TRACE]` checks a standalone machine and replays an
 optional scenario body. JSON gives its intent, final state and every finite
 call with its selected case, outcome and result. Filter `choices` by
 `outcome == "accepted"` for enabled calls. A false expectation or unsound
 machine yields diagnostics and no choices. The library entry point is
 `bboxy450_den::next`. The model describes effects. The host controls execution.
 
-`bboxy450-den graph ROOT [--bind LOCATOR FILE]... [--choose QUESTION LOCATOR]...`
+`e-den graph ROOT [--bind LOCATOR FILE]... [--choose QUESTION LOCATOR]...`
 compiles a UTF-8 snapshot. In a header record, these fields may repeat or
 take comma-separated targets.
 
@@ -264,7 +303,7 @@ task DenCheckerCrate {
   serves SpecLanguage
   role   Executor
   paths  "crates/bboxy450-den/", "Makefile"
-  verify $ cargo nextest run -p bboxy450-den && make check-kb
+  verify $ cargo nextest run -p e-den && make check-kb
   brief  """
     Build the parser and soundness checker defined in SpecLanguage.
   """
@@ -411,7 +450,7 @@ property OUTBOX_L1 "a submitted message is eventually acknowledged" =
 invariant that also owes a proof for every reachable state of the machine *at any domain
 size*. It is still model-checked first; an unsound spec exports nothing.
 
-`bboxy450-den lean --out DIR PATH...` writes, for each spec that declares a theorem:
+`e-den lean --out DIR PATH...` writes, for each spec that declares a theorem:
 
 | File | Content |
 |---|---|
@@ -436,7 +475,7 @@ in `check`. The same generator, `bboxy450_tlc::lean`, serves Yarn's `protocol!`.
 
 ## Conformance: replaying a recorded trace
 
-`bboxy450-den replay SPEC TRACE...` checks that a run recorded from an implementation is
+`e-den replay SPEC TRACE...` checks that a run recorded from an implementation is
 a behavior the spec allows. A trace is the body of a scenario: one
 `Event(args) ~> outcome [emits ...]` per line, optionally `expect EXPR`. The first step
 the spec decides differently is reported at its line in the trace (X801), and the exit
@@ -454,8 +493,8 @@ stale_after date"2027-06-01"
 ```
 
 The locator is a repository path, an optional `#L<first>-L<last>` range and `@` twelve
-hex digits of the SHA-256 of those lines. `bboxy450-den evidence --hash LOCATOR` prints
-the line to paste. `bboxy450-den evidence PATH...` rehashes every line with no model and
+hex digits of the SHA-256 of those lines. `e-den evidence --hash LOCATOR` prints
+the line to paste. `e-den evidence PATH...` rehashes every line with no model and
 puts each in exactly one state: `supported` (unchanged), `stale` (changed, moved or
 removed), `invented` (a path Git never had) or `unverified` (no hash). It prints only
 the records that need a look: drifted evidence, a malformed line, a passed
@@ -484,7 +523,7 @@ hit the valuation bound.
 ## Lowering to Markdown
 
 ```
-bboxy450-den render --markdown [--out DIR] [--overwrite] [--no-mermaid] PATH...
+e-den render --markdown [--out DIR] [--overwrite] [--no-mermaid] PATH...
 ```
 
 A header record lowers to the `metadata` pairs as the YAML header, `generated_from:`,
@@ -580,7 +619,7 @@ compares the native checker with Java TLC, state for state. See `tests/sound` fo
 ## Creative references
 
 Ship this record as Light.den beside a refs/ directory. Zip both together.
-Use `bboxy450-den graph Light.den` on a build with attachment support. A source-only
+Use `e-den graph Light.den` on a build with attachment support. A source-only
 check validates names. Graph compilation reads each asset once and emits the byte
 count and SHA-256 without interpreting the bytes. Paths start at the root file’s
 directory. Use forward slashes. Absolute paths, traversal, missing files, symlinks

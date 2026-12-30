@@ -110,7 +110,7 @@ pub fn install() -> Result<(), String> {
         return Err(errors.join("\n"));
     }
     println!(
-        "Restart detected harnesses. For other clients configure {command} mcp. Run bboxy450-den init in a project."
+        "Restart detected harnesses. For other clients configure {command} mcp. Run e-den init in a project."
     );
     Ok(())
 }

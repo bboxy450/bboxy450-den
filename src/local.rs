@@ -18,7 +18,7 @@ use std::{
 
 const ROOT: &str = ".bboxy";
 const LIMIT: usize = 1024 * 1024;
-const PY: &str = "Embedded Monty Python subset. Pass source and optionally paths to load Den records into the records dictionary. Returns stdout and the final expression. No host imports, filesystem or network. 3 seconds, 64 MiB.";
+const PY: &str = "Embedded Monty Python subset. Inside Eden use eden.dispatch(source) with a complete new Den task to queue a role. Pass source and optionally paths to load Den records into the records dictionary. Returns stdout and the final expression. No host imports, filesystem or network. 3 seconds, 64 MiB.";
 const TOOLS: &[(&str, &str, &[&str])] = &[
     (
         "orient",
@@ -137,14 +137,12 @@ fn write(name: &str, source: &str) -> Result<Value, String> {
     }
     let parent = path.parent().unwrap();
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    let tmp = parent.join(format!(".den-{}.tmp", std::process::id()));
-    let mut file = fs::File::create_new(&tmp).map_err(|e| e.to_string())?;
-    let result = file
-        .write_all(source.as_bytes())
-        .and_then(|()| file.sync_all())
-        .and_then(|()| fs::hard_link(&tmp, &path));
-    let _ = fs::remove_file(tmp);
-    result.map_err(|e| format!("{name}: {e}"))?;
+    let mut file = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    file.write_all(source.as_bytes())
+        .and_then(|_| file.as_file().sync_all())
+        .map_err(|e| e.to_string())?;
+    file.persist_noclobber(&path)
+        .map_err(|e| format!("{name}: {e}"))?;
     Ok(json!({"path":name}))
 }
 
@@ -168,7 +166,7 @@ pub fn call(tool: &str, args: &Value) -> Result<Value, String> {
     };
     match tool {
         "orient" => Ok(
-            json!({"project":std::env::current_dir().map_err(|e|e.to_string())?,"root":ROOT,"tools":TOOLS.iter().map(|t|t.0).collect::<Vec<_>>(),"tasks":list("tasks")?,"messages":list("messages")?,"python":PY,"distill":"Run bboxy450-den distill or call knowledge_orient"}),
+            json!({"project":std::env::current_dir().map_err(|e|e.to_string())?,"root":ROOT,"tools":TOOLS.iter().map(|t|t.0).collect::<Vec<_>>(),"tasks":list("tasks")?,"messages":list("messages")?,"python":PY,"distill":"Run e-den distill or call knowledge_orient"}),
         ),
         "knowledge_orient" => Ok(
             json!({"root":ROOT,"skill":include_str!("../SKILL.md"),"distill":include_str!("../distill.md")}),
@@ -224,7 +222,12 @@ pub fn call(tool: &str, args: &Value) -> Result<Value, String> {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_err(|e| e.to_string())?
                 .as_nanos();
-            let id = format!("M{now}_{}", std::process::id());
+            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let id = format!(
+                "M{now}_{}_{}",
+                std::process::id(),
+                NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            );
             write(
                 &format!("messages/{id}.den"),
                 &format!(
@@ -278,7 +281,16 @@ fn python(source: &str, paths: Option<&Value>) -> Result<Value, String> {
             .take(4096)
             .collect());
     }
-    serde_json::from_slice(&result.stdout).map_err(|e| e.to_string())
+    let mut response: Value = serde_json::from_slice(&result.stdout).map_err(|e| e.to_string())?;
+    if let Some(tasks) = response.get_mut("dispatch").map(Value::take) {
+        let run = std::env::args()
+            .nth(2)
+            .ok_or("dispatch requires an active Eden run")?;
+        for task in tasks.as_array().ok_or("expected tasks")? {
+            crate::eden::submit(&run, task.as_str().ok_or("expected task source")?)?;
+        }
+    }
+    Ok(response)
 }
 
 pub fn worker() -> Result<(), String> {
@@ -304,7 +316,9 @@ pub fn worker() -> Result<(), String> {
         ..Default::default()
     };
     let mut runner = monty::MontyRun::new(
-        code.to_owned(),
+        if code.contains("eden.dispatch") {
+            format!("import json\nclass Eden:\n    def __init__(self):\n        self.tasks = []\n    def dispatch(self, source):\n        self.tasks.append(source)\neden = Eden()\n{code}\nprint('\\n' + json.dumps(eden.tasks))")
+        } else {code.to_owned()},
         "den.py",
         vec!["records".into()],
         CompileOptions::default(),
@@ -322,6 +336,18 @@ pub fn worker() -> Result<(), String> {
     if value.len() + stdout.len() > LIMIT {
         return Err("output exceeds 1 MiB".into());
     }
-    println!("{}", json!({"stdout":stdout,"result":value}));
+    if code.contains("eden.dispatch") {
+        let (output, tasks) = stdout
+            .trim_end()
+            .rsplit_once('\n')
+            .ok_or("missing dispatch output")?;
+        let tasks: Value = serde_json::from_str(tasks).map_err(|e| e.to_string())?;
+        println!(
+            "{}",
+            json!({"stdout":output,"result":value,"dispatch":tasks})
+        );
+    } else {
+        println!("{}", json!({"stdout":stdout,"result":value}));
+    }
     Ok(())
 }

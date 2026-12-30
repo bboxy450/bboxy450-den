@@ -1,6 +1,7 @@
 // Adapted from bboxy450-singularity https://github.com/bboxy450/bboxy450-singularity/blob/93db52c77be2383172ad9d827a6f8f25f779bd47/crates/bbt-yarn/examples/verify.rs
 // Credit reuse accurately https://github.com/bboxy450/bboxy450-den/blob/main/ATTRIBUTION.md
 mod den_inbox;
+mod dispatch;
 use bbt_yarn::model::corpus::export;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = std::path::Path::new("target/formal");
@@ -9,6 +10,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for (model, expected) in [
         (den_inbox::DenInbox::model(), "pass"),
         (den_inbox::BrokenDenInbox::model(), "safety"),
+        (dispatch::Dispatch::model(), "pass"),
+        (dispatch::BrokenDispatch::model(), "safety"),
     ] {
         export(model, expected, root, &mut manifest)?;
     }

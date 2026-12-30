@@ -23,7 +23,7 @@ fn refuted(name: &str, from: &str, to: &str, id: &str) {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("codex_reply.den");
     std::fs::write(&path, text.replace(from, to)).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_bboxy450-den")).arg("check").arg(&path).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_e-den")).arg("check").arg(&path).output().unwrap();
     let said = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(out.status.code(), Some(1), "{name}: the broken spec must be unsound:\n{said}");
@@ -32,7 +32,7 @@ fn refuted(name: &str, from: &str, to: &str, id: &str) {
 
 #[test]
 fn the_spec_is_sound() {
-    let out = Command::new(env!("CARGO_BIN_EXE_bboxy450-den")).arg("check").arg(spec()).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_e-den")).arg("check").arg(spec()).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
 }
 

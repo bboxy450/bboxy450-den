@@ -28,7 +28,7 @@ pub fn init(global: bool) -> io::Result<()> {
     let exe = std::env::current_exe()?;
     let config = json!({"mcpServers":{"den":{"command":exe,"args":["mcp"]}}});
     create(&root.join("den.mcp.json"), &format!("{config:#}\n"))?;
-    println!("Try bboxy450-den check .bboxy/Moon.den. Import .bboxy/den.mcp.json in your harness.");
+    println!("Try e-den check .bboxy/Moon.den. Import .bboxy/den.mcp.json in your harness.");
     if global {
         let home = std::env::home_dir().ok_or_else(|| io::Error::other("no home directory"))?;
         let skill = home.join(".agents/skills/den/SKILL.md");

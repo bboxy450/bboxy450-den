@@ -1,8 +1,9 @@
 # https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 .PHONY: test
 test:
-	cargo build --locked --bin bboxy450-den
-	python3 smoke.py target/debug/bboxy450-den
+	cargo build --locked --bin e-den
+	python3 smoke.py target/debug/e-den
+	python3 eden_test.py target/debug/e-den
 
 .PHONY: test-formal test-den-install
 test: test-formal

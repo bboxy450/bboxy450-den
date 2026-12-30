@@ -570,7 +570,7 @@ fn required_fields_and_edges_per_kind() {
 #[test]
 fn the_cli_checks_and_lowers_records() {
     let den = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_bboxy450-den"))
+        Command::new(env!("CARGO_BIN_EXE_e-den"))
             .args(args)
             .output()
             .unwrap()

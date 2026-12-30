@@ -18,7 +18,7 @@ mod parser;
 mod record;
 pub mod render;
 mod types;
-pub use record::{
+pub use record::{Step, validate,
     Field, Layout, Record, Value, body, layout, load, metadata, set_managed, unmanaged,
 };
 

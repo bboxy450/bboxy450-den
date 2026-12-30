@@ -61,7 +61,7 @@ fn json_string(value: &str) -> String {
     result
 }
 
-const USAGE: &str = "usage: bboxy450-den install\n       bboxy450-den init [--skill]\n       bboxy450-den mcp\n       bboxy450-den distill [SUBJECT_DIR --out REPORT.html]\n       bboxy450-den check [--json] [--root DIR] PATH...\n       bboxy450-den render --markdown [--out DIR] [--overwrite] [--no-mermaid] PATH...\n       bboxy450-den lean --out DIR [--expect-fail] PATH...\n       bboxy450-den replay SPEC TRACE...\n       bboxy450-den next SPEC [TRACE]\n       bboxy450-den graph ROOT [--bind LOCATOR FILE]... [--choose QUESTION LOCATOR]...\n       bboxy450-den evidence [--check] [--root DIR] [--today YYYY-MM-DD] [--hash LOCATOR]... [PATH...]";
+const USAGE: &str = "usage: e-den \"your prompt\" [--out start.den]\n       e-den start.den [--profile NAME] [--json]\n       e-den schema\n       e-den install\n       e-den init [--skill]\n       e-den mcp\n       e-den distill [SUBJECT_DIR --out REPORT.html]\n       e-den check [--json] [--root DIR] PATH...\n       e-den render --markdown [--out DIR] [--overwrite] [--no-mermaid] PATH...\n       e-den lean --out DIR [--expect-fail] PATH...\n       e-den replay SPEC TRACE...\n       e-den next SPEC [TRACE]\n       e-den graph ROOT [--bind LOCATOR FILE]... [--choose QUESTION LOCATOR]...\n       e-den evidence [--check] [--root DIR] [--today YYYY-MM-DD] [--hash LOCATOR]... [PATH...]";
 
 /// `replay SPEC TRACE...`: each trace file is a recorded run in scenario-step
 /// syntax; exit 1 when the spec does not allow one of them.
@@ -263,7 +263,10 @@ fn today() -> String {
     let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
-    let (day, month) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let (day, month) = (
+        doy - (153 * mp + 2) / 5 + 1,
+        if mp < 10 { mp + 3 } else { mp - 9 },
+    );
     let year = yoe + era * 400 + i64::from(month <= 2);
     format!("{year:04}-{month:02}-{day:02}")
 }
@@ -295,10 +298,13 @@ fn evidence(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<bool, 
     }
     if !hashes.is_empty() {
         for text in hashes {
-            let evidence = Evidence::parse(&text).ok_or(format!("{text}: not an evidence locator"))?;
-            let digest = evidence
-                .digest(&root)
-                .ok_or(format!("{}: no such lines under {}", evidence.locator(), root.display()))?;
+            let evidence =
+                Evidence::parse(&text).ok_or(format!("{text}: not an evidence locator"))?;
+            let digest = evidence.digest(&root).ok_or(format!(
+                "{}: no such lines under {}",
+                evidence.locator(),
+                root.display()
+            ))?;
             println!("{}@{digest}", evidence.locator());
         }
         return Ok(true);
@@ -324,7 +330,10 @@ fn evidence(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<bool, 
     let (mut score, mut flagged) = (Score::default(), 0usize);
     for file in files {
         // A machine spec or an unsound record has no header fields to audit: `check` reports those.
-        let Ok(records) = fs::read_to_string(&file).map_err(drop).and_then(|s| bboxy450_den::load(&s).map_err(drop)) else {
+        let Ok(records) = fs::read_to_string(&file)
+            .map_err(drop)
+            .and_then(|s| bboxy450_den::load(&s).map_err(drop))
+        else {
             continue;
         };
         for record in &records {
@@ -347,10 +356,15 @@ fn evidence(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<bool, 
                 }
             }
             if audit.expired(&day) {
-                println!("{name}: stale_after {} has passed", audit.stale_after.as_deref().unwrap_or(""));
+                println!(
+                    "{name}: stale_after {} has passed",
+                    audit.stale_after.as_deref().unwrap_or("")
+                );
             }
             if audit.overclaims() {
-                println!("{name}: verified is stronger than its evidence: it needs every evidence line supported, and at least one");
+                println!(
+                    "{name}: verified is stronger than its evidence: it needs every evidence line supported, and at least one"
+                );
             }
             flagged += usize::from(audit.drifted(&day) || audit.overclaims());
         }
@@ -429,6 +443,7 @@ fn graph(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<bool, Str
 }
 
 mod distill;
+mod eden;
 mod local;
 mod setup;
 mod standalone;
@@ -439,21 +454,39 @@ static ALLOC: monty_alloc::LimitedAllocator = monty_alloc::LimitedAllocator;
 fn run() -> Result<bool, String> {
     let mut args = std::env::args_os().skip(1);
     match args.next() {
-        Some(verb) if verb == "install" && args.next().is_none() => return setup::install().map(|()| true),
-        Some(verb) if verb == "python-worker" && args.next().is_none() => return local::worker().map(|()| true),
+        Some(verb)
+            if verb.to_string_lossy().ends_with(".den")
+                || verb.to_string_lossy().contains(char::is_whitespace) =>
+        {
+            return eden::run(std::env::args().skip(1).collect());
+        }
+        Some(verb) if verb == "schema" => {
+            println!("{}", bboxy450_harness::protocol::schema_value());
+            return Ok(true);
+        }
+        Some(verb) if verb == "install" && args.next().is_none() => {
+            return setup::install().map(|()| true);
+        }
+        Some(verb) if verb == "python-worker" && args.next().is_none() => {
+            return local::worker().map(|()| true);
+        }
         Some(verb) if verb == OsStr::new("init") => {
             let global = match args.next() {
                 None => false,
                 Some(flag) if flag == "--skill" && args.next().is_none() => true,
                 _ => return Err(USAGE.into()),
             };
-            return standalone::init(global).map(|()| true).map_err(|e| e.to_string());
+            return standalone::init(global)
+                .map(|()| true)
+                .map_err(|e| e.to_string());
         }
-        Some(verb) if verb == OsStr::new("mcp") && args.next().is_none() => {
-            return standalone::serve().map(|()| true).map_err(|e| e.to_string());
+        Some(verb) if verb == OsStr::new("mcp") && args.len() <= 1 => {
+            return standalone::serve()
+                .map(|()| true)
+                .map_err(|e| e.to_string());
         }
         Some(verb) if verb == OsStr::new("--version") => {
-            println!("bboxy450-den {}", env!("CARGO_PKG_VERSION"));
+            println!("e-den {}", env!("CARGO_PKG_VERSION"));
             return Ok(true);
         }
         Some(verb) if verb == OsStr::new("--help") => {
@@ -596,6 +629,9 @@ fn grouped(n: usize) -> String {
 }
 
 fn main() -> ExitCode {
+    if std::env::args_os().nth(1).as_deref() == Some(OsStr::new("-p")) {
+        std::process::exit(bbt_rt::handle().block_on(bboxy450_harness::frontends::headless::cli()));
+    }
     match run() {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(1),

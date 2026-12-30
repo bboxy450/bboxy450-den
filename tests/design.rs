@@ -21,7 +21,7 @@ fn dir(name: &str) -> PathBuf {
         .join(name)
 }
 fn den(args: &[&str]) -> (Option<i32>, String, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-den"))
+    let output = Command::new(env!("CARGO_BIN_EXE_e-den"))
         .args(args)
         .output()
         .unwrap();

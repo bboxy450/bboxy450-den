@@ -116,19 +116,23 @@ impl Graph {
             let steps = crate::record::validate(&record).map_err(diagnostic)?;
             kind = record.kind;
             payload = format!(r#","source":{}"#, quote(&text));
-            if kind == "workbook" {
+            if kind == "grimoire" {
                 let ports =
                     |items: &[&str]| items.iter().map(|s| quote(s)).collect::<Vec<_>>().join(",");
                 let json = steps
                     .iter()
                     .map(|step| {
                         format!(
-                            r#"{{"name":{},"run":{},"needs":[{}],"gives":[{}],"check":{}}}"#,
+                            r#"{{"name":{},"run":{},"needs":[{}],"gives":[{}],"check":{}{}}}"#,
                             quote(step.name),
                             quote(step.run),
                             ports(&step.needs),
                             ports(&step.gives),
-                            quote(step.check)
+                            quote(step.check),
+                            step.context
+                                .iter()
+                                .map(|(k, v)| format!(",{}:{}", quote(k), quote(v)))
+                                .collect::<String>()
                         )
                     })
                     .collect::<Vec<_>>()

@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.100"
 name = "bboxy450-den"
-version = "0.2.2"
+version = "0.3.0"
 authors = ["Boxy <bboxy450@gmail.com>"]
 build = false
 autolib = false
@@ -31,7 +31,7 @@ name = "bboxy450_den"
 path = "src/lib.rs"
 
 [[bin]]
-name = "bboxy450-den"
+name = "e-den"
 path = "src/main.rs"
 
 [[example]]
@@ -90,3 +90,16 @@ default-features = false
 [[example]]
 name = "verify_inbox"
 path = "verification/verify.rs"
+
+[dependencies.bboxy450-harness]
+git = "https://github.com/bboxy450/bboxy450-harness"
+rev = "82abbc0723f4f059f093d1320ef16970aa6c1b67"
+
+[dependencies.bboxy450-rt]
+version = "=0.2.0"
+
+[profile.dev]
+debug = 0
+
+[dependencies.tempfile]
+version = "3"

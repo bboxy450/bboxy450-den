@@ -22,7 +22,7 @@ fn refuted(name: &str, from: &str, to: &str, code: &str, id: &str) {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("acp_turn.den");
     std::fs::write(&path, text.replace(from, to)).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_bboxy450-den"))
+    let out = Command::new(env!("CARGO_BIN_EXE_e-den"))
         .arg("check")
         .arg(&path)
         .output()
@@ -36,7 +36,7 @@ fn refuted(name: &str, from: &str, to: &str, code: &str, id: &str) {
 #[test]
 fn the_spec_is_sound() {
     let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/harness/acp_turn.den");
-    let out = Command::new(env!("CARGO_BIN_EXE_bboxy450-den")).arg("check").arg(&spec).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_e-den")).arg("check").arg(&spec).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
 }
 

@@ -38,7 +38,7 @@ fn fixture(path: &str) -> PathBuf {
         .join(path)
 }
 fn cli(args: &[&std::ffi::OsStr]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_bboxy450-den"))
+    Command::new(env!("CARGO_BIN_EXE_e-den"))
         .args(args)
         .output()
         .unwrap()
