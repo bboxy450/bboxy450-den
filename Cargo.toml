@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.100"
 name = "bboxy450-den"
-version = "0.3.0"
+version = "0.4.0"
 authors = ["Boxy <bboxy450@gmail.com>"]
 build = false
 autolib = false
