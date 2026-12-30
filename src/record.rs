@@ -868,6 +868,28 @@ fn check(record: &Record) -> Vec<Diagnostic> {
         );
         diagnostics.push(pos.diagnostic(code, &record.name, message, repair));
     };
+    if matches!(record.kind, "task" | "grimoire") {
+        for f in &record.fields {
+            if invalid_setting(f) {
+                report(
+                    "X361",
+                    Some(f),
+                    format!("invalid {}", f.name),
+                    "quote a local profile, a model ID or effort low, medium, high, xhigh or max",
+                );
+            }
+            if matches!(f.name.as_str(), "model" | "effort")
+                && !record.fields.iter().any(|p| p.name == "profile")
+            {
+                report(
+                    "X361",
+                    Some(f),
+                    format!("{} requires a profile", f.name),
+                    "select a direct profile here",
+                );
+            }
+        }
+    }
     for (fields, code) in [(&record.fields, "X206"), (&record.managed, "X356")] {
         for (index, field) in fields.iter().enumerate() {
             if code == "X206"
@@ -1145,6 +1167,31 @@ pub struct Step<'a> {
     pub check: &'a str,
 }
 
+// A different profile starts with its own provider defaults.
+const SETTINGS: [&str; 3] = ["profile", "model", "effort"];
+
+fn invalid_setting(f: &Field) -> bool {
+    if !SETTINGS.contains(&f.name.as_str()) {
+        return false;
+    }
+    let Value::Text(s) = &f.value else {
+        return true;
+    };
+    match f.name.as_str() {
+        "profile" => {
+            s.is_empty()
+                || s.len() > 80
+                || !s
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        }
+        "model" => {
+            s.is_empty() || s.len() > 180 || s.chars().any(|c| c.is_control() || c.is_whitespace())
+        }
+        _ => !matches!(s.as_str(), "low" | "medium" | "high" | "xhigh" | "max"),
+    }
+}
+
 fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
     use std::collections::{BTreeMap, BTreeSet};
 
@@ -1169,6 +1216,9 @@ fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
         }
         let mut values = BTreeMap::new();
         for f in fields {
+            if invalid_setting(f) {
+                return Err(error(f, format!("invalid {} in {head}", f.name)));
+            }
             if !matches!(
                 f.name.as_str(),
                 "run"
@@ -1176,6 +1226,8 @@ fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
                     | "gives"
                     | "check"
                     | "profile"
+                    | "model"
+                    | "effort"
                     | "prompt"
                     | "spec"
                     | "goal"
@@ -1192,6 +1244,21 @@ fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
                     format!("unknown or repeated step field {}", f.name),
                 ));
             }
+        }
+        if !values.contains_key("profile") {
+            for f in &record.fields {
+                if SETTINGS.contains(&f.name.as_str()) {
+                    values.entry(f.name.as_str()).or_insert(&f.value);
+                }
+            }
+        }
+        if !values.contains_key("profile")
+            && (values.contains_key("model") || values.contains_key("effort"))
+        {
+            return Err(error(
+                field,
+                format!("{head} requires a profile for model or effort"),
+            ));
         }
         let texts = |key: &str| {
             let invalid = || error(field, format!("{head} needs nonempty quoted {key}"));

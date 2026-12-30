@@ -252,7 +252,7 @@ dependencies = [
 [[package]]
 name = "bboxy450-harness"
 version = "0.2.0"
-source = "git+https://github.com/bboxy450/bboxy450-harness?rev=82abbc0723f4f059f093d1320ef16970aa6c1b67#82abbc0723f4f059f093d1320ef16970aa6c1b67"
+source = "git+https://github.com/bboxy450/bboxy450-harness?rev=4c78721c1c218e75f05e0de705592cf0910e0cff#4c78721c1c218e75f05e0de705592cf0910e0cff"
 dependencies = [
  "agent-client-protocol",
  "arc-swap",

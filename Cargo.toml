@@ -93,7 +93,7 @@ path = "verification/verify.rs"
 
 [target.'cfg(unix)'.dependencies.bboxy450-harness]
 git = "https://github.com/bboxy450/bboxy450-harness"
-rev = "82abbc0723f4f059f093d1320ef16970aa6c1b67"
+rev = "4c78721c1c218e75f05e0de705592cf0910e0cff"
 
 [target.'cfg(unix)'.dependencies.bboxy450-rt]
 version = "=0.2.0"

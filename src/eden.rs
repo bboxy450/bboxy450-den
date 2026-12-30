@@ -222,15 +222,7 @@ fn plan_for(source: &str, delivery: Option<&Value>) -> Result<Vec<Job>, String> 
 }
 fn validate_job(record: &Record) -> Result<(), String> {
     field(record, "brief")?;
-    if let Ok(p) = field(record, "profile") {
-        if p.len() > 80
-            || !p
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
-        {
-            return Err("expected a local profile name".into());
-        }
-    }
+    bboxy450_den::validate(record).map_err(|e| format!("{e:?}"))?;
     if !matches!(
         field(record, "role")?.as_str(),
         "Oracle" | "Architect" | "Creativity" | "Executor"
@@ -246,13 +238,15 @@ struct Host {
     config: tempfile::NamedTempFile,
 }
 impl Host {
-    fn turn(&self, prompt: &str, design: bool, profile: Option<String>) -> Result<String, String> {
+    fn turn(&self, prompt: &str, task: Option<&Record>) -> Result<String, String> {
         let mut cmd = Command::new(std::env::current_exe().map_err(error)?);
         cmd.args(["-p", prompt, "--json"]);
-        if let Some(name) = profile {
-            cmd.arg("--profile").arg(name);
-        }
-        if !design {
+        if let Some(record) = task {
+            for key in ["profile", "model", "effort"] {
+                if let Ok(v) = field(record, key) {
+                    cmd.arg(format!("--{key}")).arg(v);
+                }
+            }
             cmd.arg("--mcp-config").arg(self.config.path());
         }
         let mut child = cmd
@@ -304,7 +298,7 @@ impl Host {
             crate::local::inbox()?
         );
         eprintln!("{} · {role}", r.name);
-        let answer = self.turn(&prompt, false, field(r, "profile").ok())?;
+        let answer = self.turn(&prompt, Some(r))?;
         if !self.json {
             let _ = writeln!(io::stdout().lock(), "{answer}");
         }
@@ -383,11 +377,11 @@ pub fn run(args: Vec<String>) -> Result<bool, String> {
             ));
         }
         let prompt = format!(
-            "Design one executable Den grimoire for the request below. Return ONLY the file text, no commentary. Do not use tools or write files. Match the syntax in this example. Use unique identifier names, quoted strings, run only Oracle, Architect, Creativity or Executor, nonempty gives and check. You can add a quoted prompt, goal, spec, resource, concern, constraint, cloud, access or cost per step. All are instructions, never permissions. Do not choose profiles. Use needs only for earlier Step.port dependencies. For asynchronous watches declare event and subscribe blocks following this example. Choose any appropriate provider for observing the source, and specify a separate setup step for binding it.\n{} Put the actual instructions into intent and check.\n{}\nRequest: {input}",
+            "Design one executable Den grimoire for the request below. Return ONLY the file text, no commentary. Do not use tools or write files. Match the syntax in this example. Use unique identifier names, quoted strings, run only Oracle, Architect, Creativity or Executor, nonempty gives and check. You can add a quoted prompt, goal, spec, resource, concern, constraint, cloud, access or cost per step. All are instructions, never permissions. Only when explicitly requested, copy a quoted profile, model and effort (low, medium, high, xhigh or max) at grimoire or step level. Model and effort require a direct profile. Effort requires Anthropic. Use needs only for earlier Step.port dependencies. For asynchronous watches declare event and subscribe blocks following this example. Choose any appropriate provider for observing the source, and specify a separate setup step for binding it.\n{} Put the actual instructions into intent and check.\n{}\nRequest: {input}",
             include_str!("../Studio.den"),
             include_str!("../Releases.den")
         );
-        let answer = host.turn(&prompt, true, None)?;
+        let answer = host.turn(&prompt, None)?;
         let draft = answer
             .trim()
             .strip_prefix("\x60\x60\x60den")

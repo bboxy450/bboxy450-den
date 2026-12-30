@@ -17,6 +17,42 @@ A Grimoire step names its role with `run` and may select a local harness profile
 
 The fields `prompt`, `spec`, `goal`, `concern`, `resource`, `access`, `cloud`, `constraint` and `cost` are quoted instructions. They confer no permissions, provision no resources and impose no spending limits. The compiler validates role names at dispatch, dependencies and declared outputs. A finished turn does not certify the work against `check`. Review the answer. Keep unrelated projects in separate directories.
 
+## Choose a provider
+
+Run `e-den graph Anthropic.den` to inspect the resolved steps offline. With a local direct Anthropic API profile named `anthropic-opus`, `e-den Anthropic.den --json` sends one ping. API charges apply. Keep the API key in the harness profile, outside the grimoire.
+
+```den
+module examples.Anthropic
+grimoire Anthropic {
+  intent "Confirm the direct provider works. Do not call tools."
+  profile "anthropic-opus"
+  model "claude-opus-5-5"
+  effort "low"
+  step Ping {
+    run "Executor"
+    prompt "Respond with exactly EDEN_OK and nothing else."
+    gives "reply"
+    check "The reply is EDEN_OK."
+  }
+}
+```
+
+A step inherits the grimoire settings. It can replace the model or effort individually. Declaring a profile on the step resets both to the selected profile’s defaults, even if you repeat the name. A standalone task accepts the same fields. A CLI `--profile` replaces the selected name only. Model overrides require direct profiles. Effort goes to Anthropic as `output_config.effort` and accepts `low`, `medium`, `high`, `xhigh` or `max` subject to model support. Omit it for the provider default. ACP steps use their own profile settings. No profile file is rewritten.
+
+Both paths use the embedded bboxy450 harness. For a direct model profile the harness owns the turn and calls the provider. For an `acp-agent` profile it launches the configured external agent and speaks ACP. That agent handles authentication and advertises the controls it supports. Keep ACP model and effort choices in the installed agent profile. A requested setting is not confirmation from the agent.
+
+To mix the two, add this step inside the example grimoire. It waits for the direct turn, then uses the local `codex` ACP profile without passing Anthropic’s model or effort.
+
+```den
+  step Review {
+    run "Architect"
+    profile "codex"
+    needs "Ping.reply"
+    gives "review"
+    check "Confirm the reply in the project inbox."
+  }
+```
+
 ## Dispatch from Python
 
 An active role can use the den MCP server's embedded `python_execute` tool. A new name queues another checked task for this run. The same name and source are idempotent. Each child gets the same tool.
