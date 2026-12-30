@@ -8,13 +8,13 @@
     clippy::disallowed_methods,
     reason = "Standalone checker controls perform synchronous filesystem and process I/O; no UI thread exists here."
 )]
-//! Broken controls for `.bboxy/specs/harness/codex_reply.den`: each mutation
+//! Broken controls for `tests/harness/codex_reply.den`: each mutation
 //! puts back one way the card read codex-acp replies before 2026-11-18.
 use std::path::Path;
 use std::process::Command;
 
 fn spec() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.bboxy/specs/harness/codex_reply.den")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/harness/codex_reply.den")
 }
 fn refuted(name: &str, from: &str, to: &str, id: &str) {
     let text = std::fs::read_to_string(spec()).unwrap();

@@ -8,14 +8,14 @@
     clippy::disallowed_methods,
     reason = "Standalone checker controls perform synchronous filesystem and process I/O; no UI thread exists here."
 )]
-//! Broken controls for `.bboxy/specs/harness/acp_turn.den`. Each mutation puts
+//! Broken controls for `tests/harness/acp_turn.den`. Each mutation puts
 //! back one behaviour the harness had before (2026-11-18) and must be refuted:
 //! the spec checks the fix, not only itself.
 use std::path::Path;
 use std::process::Command;
 
 fn refuted(name: &str, from: &str, to: &str, code: &str, id: &str) {
-    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.bboxy/specs/harness/acp_turn.den");
+    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/harness/acp_turn.den");
     let text = std::fs::read_to_string(&spec).unwrap();
     assert_eq!(text.matches(from).count(), 1, "{name}: mutation anchor moved: {from}");
     let dir = std::env::temp_dir().join(format!("bboxy450-den-acp-turn-{}-{name}", std::process::id()));
@@ -35,7 +35,7 @@ fn refuted(name: &str, from: &str, to: &str, code: &str, id: &str) {
 
 #[test]
 fn the_spec_is_sound() {
-    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.bboxy/specs/harness/acp_turn.den");
+    let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/harness/acp_turn.den");
     let out = Command::new(env!("CARGO_BIN_EXE_bboxy450-den")).arg("check").arg(&spec).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
 }
