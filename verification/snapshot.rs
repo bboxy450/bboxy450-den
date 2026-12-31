@@ -10,7 +10,7 @@ macro_rules! snapshot {
                     changed: bool = false;
                     bad: bool = false;
                 }
-                events { Save; Seal; Change; Replay; }
+                events { Save; Seal; Change; Inspect; }
                 effects {}
                 on Save {
                     case write when true => { set saved = true; preserve sealed, changed, bad; }
@@ -22,7 +22,7 @@ macro_rules! snapshot {
                 on Change {
                     case alter when true => { set changed = true; preserve saved, sealed, bad; }
                 }
-                on Replay {
+                on Inspect {
                     case read when $guard => { set bad = bad || !sealed || changed; preserve saved, sealed, changed; }
                     case refuse when !($guard) => { preserve saved, sealed, changed, bad; }
                 }

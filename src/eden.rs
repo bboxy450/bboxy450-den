@@ -1,5 +1,6 @@
 // Electric Den https://github.com/bboxy450/bboxy450-den
 // Keep credit attached https://github.com/bboxy450/bboxy450-den/blob/main/ATTRIBUTION.md
+mod artifact;
 mod snapshot;
 use bboxy450_den::Record;
 use serde_json::{Value, json};
@@ -370,11 +371,21 @@ pub fn run(args: Vec<String>) -> Result<bool, String> {
     let mut output = None;
     let mut json = false;
     let mut replay = None;
+    let mut view = None;
     let mut flags = vec![];
     while let Some(opt) = args.next() {
         match opt.as_str() {
             "--json" => json = true,
             "--replay" if replay.is_none() => replay = Some(args.next().ok_or("missing run ID")?),
+            "--artifacts" if view.is_none() => view = Some(artifact::View::List),
+            "--artifact" | "--check-file" if view.is_none() => {
+                let node = args.next().ok_or("missing artifact node")?;
+                view = Some(if opt == "--artifact" {
+                    artifact::View::Get(node)
+                } else {
+                    artifact::View::Check(node)
+                });
+            }
             "--out" => output = Some(args.next().ok_or("missing output path")?),
             "--profile" | "--scripted" => {
                 flags.push(opt);
@@ -387,7 +398,15 @@ pub fn run(args: Vec<String>) -> Result<bool, String> {
         if !input.ends_with(".den") || output.is_some() || !flags.is_empty() {
             return Err("use e-den FILE.den --replay RUN [--json]".into());
         }
-        return snapshot::replay(&run, &fs::read_to_string(&input).map_err(error)?, json);
+        return snapshot::replay(
+            &run,
+            &fs::read_to_string(&input).map_err(error)?,
+            json,
+            view,
+        );
+    }
+    if view.is_some() {
+        return Err("artifact inspection requires --replay RUN".into());
     }
     let id = format!(
         "R{}",

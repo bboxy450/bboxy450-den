@@ -65,6 +65,57 @@ changes. They do not authenticate the writer. Provider defaults, external
 resources and tool side effects can change independently of Den. A fresh run
 can produce a different answer. Replay neither rechecks the world nor restores it.
 
+## Inspect a completed run
+
+From the same project directory, use the run ID and the original source.
+
+```sh
+e-den Observatory.den --replay R123 --artifacts --json
+e-den Observatory.den --replay R123 --artifact Observatory_Measure
+e-den Observatory.den --replay R123 --check-file Observatory_Measure --json
+```
+
+List returns one entry per answer in completion order. Follow a child's
+`parents` pair by passing its first element to `--artifact` and comparing
+the returned `result` to the second element (the SHA-256 of the receipt).
+The stable address is run plus node. Display names can repeat. Get includes
+the answer. No index needs rebuilding. All three views validate every receipt
+before returning anything. Omit `--json` for human output.
+
+Plain answers use the node name, kind `answer` and a run-relative receipt
+locator. A single Den record with both `kind` and `locator` describes something
+else. Its record name becomes the display name. For example, if Measure
+returns this record, the last command checks the five bytes `2.1 m` without
+a trailing newline in the project file `data/gauge`.
+
+```den
+module reports.Gauge
+recipe Gauge {
+  title "Bridge reading"
+  kind "file"
+  locator "data/gauge"
+  digest "7a27ecc1b62793ad8f3d44f201e54ce8d8415b052637d5ab3af5f18dc0c8255b"
+  operations "read, compare"
+  body "2.1 m"
+}
+```
+
+A decision can instead use `kind "decision"`, `locator "proposal-7"` and
+`operations "review"` with no digest. Operations are optional text. Den
+never invokes them or contacts a service. Use public opaque IDs containing
+only ASCII letters, digits, dots, underscores, slashes and hyphens. Other
+locators (including URLs) appear as null with the raw answer withheld.
+Keep credentials out of all records. Ordinary answers and replay are private
+raw text and have no general secret filter.
+
+Only explicit `--check-file` reads a target. It requires kind `file`, a full
+hex SHA-256 and a project-relative regular file. Empty or dot-prefixed
+components, traversal and symlinks are refused. Supported on macOS and Linux
+(with procfs). The command reports `matching`, `changed` or `missing` on
+success. Inspect `status` before relying on the bytes. Invalid requests fail
+without a result. No file contents are printed. A comparison says nothing
+about later writes or the truth of a claim.
+
 ## How the graph runs
 
 A Grimoire step names its role with `run` and may select a local harness profile (including a configured ACP profile) with `profile "codex"`. A command-line `--profile` overrides it. Each step becomes a task under `.bboxy/runs/<run>/tasks/`. The host starts up to four independent roles concurrently. A dependent step waits for its predecessors to finish and write their answers into the shared project inbox. A task file can also run on its own.

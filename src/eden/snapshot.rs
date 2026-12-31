@@ -1,7 +1,7 @@
 // Electric Den https://github.com/bboxy450/bboxy450-den
 // Keep credit attached https://github.com/bboxy450/bboxy450-den/blob/main/ATTRIBUTION.md
 //! Recorded inference is data. No replay path calls a harness or a tool.
-use super::{Job, fetch, field, parse, run_path, save};
+use super::{Job, artifact, fetch, field, parse, run_path, save};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -75,7 +75,12 @@ impl Snapshot {
     }
 }
 
-pub(super) fn replay(run: &str, source: &str, json_mode: bool) -> Result<bool, String> {
+pub(super) fn replay(
+    run: &str,
+    source: &str,
+    json_mode: bool,
+    view: Option<artifact::View>,
+) -> Result<bool, String> {
     let prefix = run_path(run)?;
     let manifest = parse(&fetch(&format!("{prefix}/compiled.den"))?)?;
     let body = field(&manifest, "body")?;
@@ -117,7 +122,10 @@ pub(super) fn replay(run: &str, source: &str, json_mode: bool) -> Result<bool, S
         {
             return Err(format!("changed task or result: {name}"));
         }
-        if results.insert(name, field(&record, "body")?).is_some() {
+        if results
+            .insert(name, (node, field(&record, "body")?))
+            .is_some()
+        {
             return Err("duplicate node".into());
         }
     }
@@ -126,14 +134,20 @@ pub(super) fn replay(run: &str, source: &str, json_mode: bool) -> Result<bool, S
         let answer = results
             .remove(name.as_str().ok_or("invalid task ID")?)
             .ok_or("invalid output order")?;
-        answers.push((name, answer));
+        answers.push(answer);
     }
     if !results.is_empty() {
         return Err("incomplete output order".into());
     }
     // Validate the entire snapshot before emitting even the first answer.
-    if json_mode {
-        println!("{}", json!({"graph":data,"answers":answers}));
+    if let Some(view) = view {
+        view.show(run, answers, json_mode)?;
+    } else if json_mode {
+        let replies: Vec<_> = answers
+            .iter()
+            .map(|(node, body)| (&node["name"], body))
+            .collect();
+        println!("{}", json!({"graph":data,"answers":replies}));
     } else {
         for (_, answer) in answers {
             println!("{answer}")
