@@ -4,6 +4,9 @@ description: Orient in a Den project, track tasks, distill sources into an atlas
 ---
 Start from the project's .bboxy. Preserve existing files. Use den_check and den_render on inline source when available, or e-den check PATH. Read diagnostics and test a failing control. Only report the bounds actually checked.
 
+For a business graph start with the [company distillation spell](https://github.com/bboxy450/bboxy450-grimoire/blob/main/grimoire/company-distillation/company-distillation.den).
+Center each selection by title, show typed links and dependencies, then purpose before details. Keep paths behind source reveal.
+
 For an interactive report on any subject run e-den distill for instructions. Write linked Den recipes then run e-den distill SUBJECT --out atlas.html to render the map offline.
 
 Start with orient and knowledge_orient. Paths are relative to the current project's .bboxy.

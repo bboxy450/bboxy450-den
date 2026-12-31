@@ -422,6 +422,19 @@ enforces access for every locator, including inferred ones. It can read a
 file, fetch a KB record or serialize a database result. Scope a question
 to its subject since identical questions share one answer per compilation.
 
+Each record node carries its declared identifier in `name`. Its `title` is the
+explicit title or the name. Its `purpose` is the full intent or the title.
+Blank fields fall back the same way. Keep an explicit “unknown” visible.
+A fallback label alone tells you nothing about the author's intent.
+Use `id` for bindings and edges even when two records share a name.
+
+Center the selected entity by title. Show its typed links (`mode`) and step
+dependencies (`needs`), then its purpose before details. Repeat on every
+selection. Reveal paths and source only on request. A link to an unbound
+target stays a link. Rendering it never requires reading that target.
+See the [company distillation spell](https://github.com/bboxy450/bboxy450-grimoire/blob/main/grimoire/company-distillation/company-distillation.den)
+for a graph connecting customer promises to people, tools and transactions.
+
 Nodes appear dependencies first, once per exact locator, with SHA-256 of the
 input bytes. Edges retain source line, request, mode and target. A cycle,
 conflicting input kinds, missing selection, read failure or invalid model

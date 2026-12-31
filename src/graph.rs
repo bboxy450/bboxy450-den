@@ -115,7 +115,23 @@ impl Graph {
             let record = crate::record::parse(&text).map_err(diagnostic)?.record;
             let steps = crate::record::validate(&record).map_err(diagnostic)?;
             kind = record.kind;
-            payload = format!(r#","source":{}"#, quote(&text));
+            let field = |name: &str| {
+                record
+                    .fields
+                    .iter()
+                    .find(|field| field.name == name)
+                    .map(|field| field.value.text())
+                    .filter(|text| !text.trim().is_empty())
+            };
+            let title = field("title");
+            let title = title.as_deref().unwrap_or(&record.name);
+            payload = format!(
+                r#","name":{},"title":{},"purpose":{},"source":{}"#,
+                quote(&record.name),
+                quote(title),
+                quote(field("intent").as_deref().unwrap_or(title)),
+                quote(&text)
+            );
             if kind == "grimoire" {
                 let ports =
                     |items: &[&str]| items.iter().map(|s| quote(s)).collect::<Vec<_>>().join(",");
@@ -258,5 +274,49 @@ fn creative_references_are_opaque_relative_and_required() {
     assert!(compile("missing").unwrap_err().contains("absent"));
     for bad in ["../a", "/a", "x/../a", "C:/a"] {
         assert!(compile(bad).unwrap_err().contains("X358"));
+    }
+}
+
+#[test]
+fn record_purpose_survives_renames_without_following_links() {
+    for (fields, title, purpose) in [
+        ("", "Repair", "Repair"),
+        (r#"title "Fix pumps""#, "Fix pumps", "Fix pumps"),
+        (r#"intent "Unknown""#, "Repair", "Unknown"),
+        (
+            "title \"Service\"\n intent \"Restore flow. Check seals.\"",
+            "Service",
+            "Restore flow. Check seals.",
+        ),
+    ] {
+        let source = format!(
+            "module recipes.Repair\nrecipe Repair {{\n {fields}\n link \"owner\"\n link \"tools\"\n}}\n"
+        );
+        for id in ["old.den", "moved/new.den"] {
+            let graph = compile(
+                id,
+                |request| {
+                    assert_eq!(request, id);
+                    Ok(source.clone())
+                },
+                |_| unreachable!(),
+            )
+            .unwrap();
+            let graph: serde_json::Value = serde_json::from_str(&graph).unwrap();
+            let node = &graph["nodes"][0];
+            assert_eq!(node["name"], "Repair");
+            assert_eq!(node["title"], title);
+            assert_eq!(node["purpose"], purpose);
+            assert_eq!(node["id"], id);
+            assert_eq!(node["source"], source);
+            assert_eq!(node["sha256"], format!("{:x}", Sha256::digest(&source)));
+            let edges = graph["edges"].as_array().unwrap();
+            assert_eq!(edges.len(), 2);
+            for (edge, target) in edges.iter().zip(["owner", "tools"]) {
+                assert_eq!(edge["from"], id);
+                assert_eq!(edge["mode"], "link");
+                assert_eq!(edge["to"], target);
+            }
+        }
     }
 }

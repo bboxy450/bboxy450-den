@@ -24,6 +24,8 @@ jobs:
       - run: python eden_test.py target/release/e-den${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python subscription_test.py target/release/e-den${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python profile_test.py target/release/e-den${{ runner.os == 'Windows' && '.exe' || '' }}
+      - if: runner.os != 'Windows'
+        run: python3 replay_test.py target/release/e-den
       - shell: python
         run: |
           from zipfile import ZipFile, ZIP_DEFLATED
