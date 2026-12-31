@@ -13,6 +13,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (den_inbox::BrokenDenInbox::model(), "safety"),
         (dispatch::Dispatch::model(), "pass"),
         (dispatch::BrokenDispatch::model(), "safety"),
+        (dispatch::Handoff::model(), "pass"),
+        (dispatch::BrokenHandoff::model(), "safety"),
         (subscription::Subscription::model(), "pass"),
         (subscription::BrokenSubscription::model(), "safety"),
     ] {

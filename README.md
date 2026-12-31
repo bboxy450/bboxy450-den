@@ -11,6 +11,29 @@ The first command asks the bundled headless bboxy450-harness for a Grimoire, che
 
 Use trusted files and a configured harness provider. Model calls can cost money and the harness can use tools in the project. The local checker, graph and schema need no provider. Run `e-den graph Studio.den` to inspect the included example without launching anything.
 
+## Teams and Den handoffs
+
+[Observatory.den](Observatory.den) is a whole organization in one grimoire.
+Try `e-den graph Observatory.den` offline, then `e-den Observatory.den` with a configured provider.
+
+The grimoire names the organization. Each `swarm` names a team and states its intent.
+Each `seat` has a role and a character. Address it with `run "Field.Ash"`.
+Review.Ash can be someone else. Each step starts a new turn with the resolved
+instructions. Seats describe work and grant no native identity or permissions.
+The workspace and MCP tools remain shared. Named seats do not automatically
+receive the project inbox. They can still request it.
+
+A seat may choose a profile and its model and effort. A step can override
+those settings. A new profile starts with its own defaults. In a grimoire
+with swarms, address every step to a seat. Older files keep their direct roles.
+
+Use `feed` with a triple-quoted Den record to give a seat its starting material.
+Use `feed "Measure.decision"` to wait for Measure and pass its complete reply
+as data. Measure must have a single output. It must return one valid header
+record up to 32 KiB. Invalid replies stop the handoff. A feed stays within its
+subscription. Ordinary `needs` still orders work without requiring a Den reply.
+The checker validates structure. Each team remains responsible for checking claims.
+
 ## How the graph runs
 
 A Grimoire step names its role with `run` and may select a local harness profile (including a configured ACP profile) with `profile "codex"`. A command-line `--profile` overrides it. Each step becomes a task under `.bboxy/runs/<run>/tasks/`. The host starts up to four independent roles concurrently. A dependent step waits for its predecessors to finish and write their answers into the shared project inbox. A task file can also run on its own.

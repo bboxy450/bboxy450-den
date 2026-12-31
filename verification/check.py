@@ -118,7 +118,7 @@ assert contract["package"] == tomllib.loads((ROOT / "Cargo.toml").read_text())["
 assert all((ROOT / p).is_file() for p in contract["sources"])
 java, jar, _ = tools(ROOT / "target")
 rows = (root / "manifest.tsv").read_text().splitlines()
-assert [row.split()[:2] for row in rows] == [["DenInbox","pass"], ["BrokenDenInbox","safety"], ["Dispatch","pass"], ["BrokenDispatch","safety"], ["Subscription","pass"], ["BrokenSubscription","safety"]]
+assert [row.split()[:2] for row in rows] == [["DenInbox","pass"], ["BrokenDenInbox","safety"], ["Dispatch","pass"], ["BrokenDispatch","safety"], ["Handoff","pass"], ["BrokenHandoff","safety"], ["Subscription","pass"], ["BrokenSubscription","safety"]]
 for row in rows:
     name, expected, count, width = row.split()
     if verdict(tlc(java, jar, root, name, True)) != "pass":

@@ -24,6 +24,7 @@ grimoire Profiles {
 }
 """
 seen = []
+prompts = []
 
 
 # Adapted from bboxy450-harness tests/fixtures/acp-agent/fake_agent.py
@@ -39,6 +40,7 @@ def agent():
         elif method == "session/new":
             result = {"sessionId": "private"}
         elif method == "session/prompt":
+            (Path.home() / "received.json").write_text(json.dumps(request["params"]["prompt"]))
             update = {"sessionUpdate": "agent_message_chunk",
                       "content": {"type": "text", "text": "ACP_OK"}}
             print(json.dumps({"jsonrpc": "2.0", "method": "session/update",
@@ -60,6 +62,7 @@ class Provider(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        prompts.append(json.dumps(body["messages"]))
         seen.append((self.path, self.headers.get("x-api-key") == "fixture",
                      body["model"], body.get("output_config")))
         self.send_response(200)
@@ -71,7 +74,7 @@ class Provider(BaseHTTPRequestHandler):
             ("message_start", dict(message=dict(id="msg_ping", type="message", role="assistant",
                  content=[], model=body["model"], usage=dict(input_tokens=10, output_tokens=0)))),
             ("content_block_start", dict(index=0, content_block=dict(type="text", text=""))),
-            ("content_block_delta", dict(index=0, delta=dict(type="text_delta", text="EDEN_OK"))),
+            ("content_block_delta", dict(index=0, delta=dict(type="text_delta", text=getattr(self.server,"answer","EDEN_OK")))),
             ("content_block_stop", dict(index=0)),
             ("message_delta", dict(delta=dict(stop_reason="end_turn"), usage=dict(output_tokens=2))),
             ("message_stop", {}),
@@ -140,5 +143,51 @@ api_key: fixture
             assert seen == [("/v1/messages", True, "mock-v2", {"effort": "medium"})], seen
             assert profile.read_text() == config
             print("Direct Anthropic request", seen, "profile unchanged")
+            org = Path(__file__).with_name("Observatory.den").read_text()
+            org = org.replace('role "Architect"', 'role "Architect"\n      profile "anthropic-opus"')
+            org = org.replace('role "Executor"', 'role "Executor"\n      profile "critic"')
+            def graph(text):
+                file.write_text(text)
+                return json.loads(call("graph", file.name))["nodes"][0]["steps"]
+
+            source, sink = graph(org)
+            assert source["org"] == "Observatory" and source["seat"] == sink["seat"] == "Ash"
+            assert source["swarm"] == "Field" and sink["swarm"] == "Review"
+            assert sink["needs"] == ["Measure.decision"] and sink["run"] == "Executor"
+            assert graph(org.replace('run "Review.Ash"', 'run "Review.Ash"\n    profile "local"'))[1]["profile"] == "local"
+            for old,new in [
+                ('Review.Ash', 'Field.June'), ('swarm Review', 'swarm Field'),
+                ('role "Executor"', 'role "Admin"'), ('character "A skeptical', 'unknown "A skeptical'),
+                ('role "Executor"', 'role "Executor"\n      role "Oracle"'),
+                ('recipe Gauge', 'invalid Gauge'), ('Measure.decision', 'Challenge.review'),
+                ('Measure.decision', 'Measure.missing'), ('gives "decision"', 'gives "decision", "other"'),
+                ('swarm Review {','swarm Review {\n    seat Ash {\n      role "Executor"\n      character "duplicate"\n    }'),
+            ]:
+                file.write_text(org.replace(old,new))
+                call("check",file.name,expected=1)
+            watch = '  event Bell {\n    source "a bell"\n    fields "name"\n  }\n  subscribe Listen {\n    on "Bell"\n    trigger "Measure"\n  }\n'
+            watched = org.replace("  step Measure",watch+"  step Measure")
+            assert graph(watched)[1]["feed_from"] == "Measure.decision"
+            file.write_text(watched.replace('trigger "Measure"', 'trigger "Challenge"'))
+            call("check", file.name, expected=1)
+            file.write_text(org.replace('Review.Ash','Review.Missing'))
+            assert not call(file.name,"--json",expected=2) and len(seen)==1
+            file.write_text(org)
+            trace = root / "received.json"
+            trace.unlink(missing_ok=True)
+            call(file.name,"--json",expected=2)  # EDEN_OK is not a Den record
+            assert not trace.exists() and len(seen)==2
+            server.answer = 'module results.Alert\nrecipe Alert {\n title "Alert"\n body "Gauge above threshold."\n}'
+            result = [json.loads(line) for line in call(file.name,"--json").splitlines()]
+            assert [r["event"]["type"] for r in result].count("session_closed")==2
+            assert len(seen)==3
+            direct = prompts[-1]
+            acp = trace.read_text()
+            for expected in ["Field", "field hydrologist", "Bridge gauge", "Role Architect"]:
+                assert expected in direct, expected
+            for expected in ["Review", "skeptical dispatcher", "Gauge above threshold.", "Role Executor"]:
+                assert expected in acp, expected
+            assert "skeptical dispatcher" not in direct and "field hydrologist" not in acp and "Bridge gauge" not in acp
+            print("Observatory: 11 invalid graphs rejected, malformed handoff stopped, direct → ACP, two distinct Ash prompts verified")
         finally:
             server.shutdown()

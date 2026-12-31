@@ -894,7 +894,10 @@ fn check(record: &Record) -> Vec<Diagnostic> {
         for (index, field) in fields.iter().enumerate() {
             if code == "X206"
                 && record.kind == "grimoire"
-                && matches!(field.name.as_str(), "step" | "event" | "subscribe")
+                && matches!(
+                    field.name.as_str(),
+                    "step" | "event" | "subscribe" | "swarm"
+                )
             {
                 continue;
             }
@@ -1144,6 +1147,14 @@ fn bind<'a>(record: &'a Record, steps: &mut [Step<'a>]) -> Result<(), Diagnostic
             }
         }
         if let Some(sub) = &step.subscription {
+            for &(key, port) in &step.context {
+                if key == "feed_from" && !active.contains_key(port.split('.').next().unwrap()) {
+                    return Err(bad(
+                        routes[sub.trigger].3,
+                        format!("feed {port} must come from the same subscription"),
+                    ));
+                }
+            }
             active.insert(step.name, sub.clone());
         }
     }
@@ -1192,15 +1203,127 @@ fn invalid_setting(f: &Field) -> bool {
     }
 }
 
+// A grimoire is the organization. Names are local to a swarm. These are
+// instructions for a turn, never native identity or authorization.
+struct Seat<'a> {
+    swarm: &'a str,
+    intent: &'a str,
+    name: &'a str,
+    role: &'a str,
+    character: &'a str,
+    settings: Vec<&'a Field>,
+}
+
+fn roster(record: &Record) -> Result<std::collections::BTreeMap<String, Seat<'_>>, Diagnostic> {
+    let mut seats = std::collections::BTreeMap::new();
+    let mut teams = std::collections::BTreeSet::new();
+    let error = |f: &Field, message: String| {
+        Pos {
+            line: f.line,
+            column: f.column,
+        }
+        .diagnostic(
+            "X359",
+            &record.name,
+            message,
+            "declare swarm Name with intent and named seat blocks containing role and character",
+        )
+    };
+    for team in record.fields.iter().filter(|f| f.name == "swarm") {
+        let Value::Nested {
+            head: swarm,
+            fields,
+        } = &team.value
+        else {
+            return Err(error(team, "expected swarm block".into()));
+        };
+        if !identifier(swarm) || !teams.insert(swarm) {
+            return Err(error(team, format!("invalid or duplicate swarm {swarm}")));
+        }
+        let mut purpose = None;
+        let mut members = Vec::new();
+        for f in fields {
+            match (f.name.as_str(), &f.value) {
+                ("intent", Value::Text(t)) if purpose.is_none() && !t.trim().is_empty() => {
+                    purpose = Some(t.as_str())
+                }
+                ("seat", Value::Nested { head, fields }) if identifier(head) => {
+                    members.push((f, head, fields))
+                }
+                _ => {
+                    return Err(error(
+                        f,
+                        format!("invalid or repeated {} in {swarm}", f.name),
+                    ));
+                }
+            }
+        }
+        let intent = purpose.ok_or_else(|| error(team, format!("{swarm} needs intent")))?;
+        if members.is_empty() {
+            return Err(error(team, format!("{swarm} needs a seat")));
+        }
+        for (member, name, fields) in members {
+            let address = format!("{swarm}.{name}");
+            let mut values = std::collections::BTreeMap::new();
+            let mut settings = Vec::new();
+            for f in fields {
+                let key = f.name.as_str();
+                let value = match &f.value {
+                    Value::Text(v) | Value::Block(v) if !v.trim().is_empty() => v.as_str(),
+                    _ => return Err(error(f, format!("{address} needs quoted {key}"))),
+                };
+                if invalid_setting(f)
+                    || values.insert(key, value).is_some()
+                    || !(SETTINGS.contains(&key) || matches!(key, "role" | "character"))
+                {
+                    return Err(error(f, format!("invalid or duplicate {key} in {address}")));
+                }
+                if SETTINGS.contains(&key) {
+                    settings.push(f)
+                }
+            }
+            if !settings.is_empty() && !values.contains_key("profile") {
+                return Err(error(
+                    member,
+                    format!("{address} needs a profile for model or effort"),
+                ));
+            }
+            let role = values.get("role").copied().unwrap_or_default();
+            if !matches!(role, "Architect" | "Executor" | "Oracle" | "Creativity") {
+                return Err(error(
+                    member,
+                    format!("missing or unknown role for {address}"),
+                ));
+            }
+            let character = values
+                .get("character")
+                .ok_or_else(|| error(member, format!("{address} needs character")))?;
+            let seat = Seat {
+                swarm,
+                name,
+                intent,
+                role,
+                character,
+                settings,
+            };
+            if seats.insert(address.clone(), seat).is_some() {
+                return Err(error(member, format!("duplicate seat {address}")));
+            }
+        }
+    }
+    Ok(seats)
+}
+
 fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
     use std::collections::{BTreeMap, BTreeSet};
 
     let error = |field: &Field, message: String| {
         Pos { line: field.line, column: field.column }.diagnostic(
             "X359", &record.name, message,
-            "give each step a unique name, quoted run, gives and check, and optional acyclic Step.port inputs",
+            "use a declared Swarm.Seat in a team graph, a unique step name, gives, check and acyclic Step.port inputs",
         )
     };
+    let seats = roster(record)?;
     let mut steps = Vec::new();
     let mut names = BTreeSet::new();
     let mut outputs = BTreeMap::new();
@@ -1222,6 +1345,7 @@ fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
             if !matches!(
                 f.name.as_str(),
                 "run"
+                    | "feed"
                     | "needs"
                     | "gives"
                     | "check"
@@ -1243,6 +1367,27 @@ fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
                     f,
                     format!("unknown or repeated step field {}", f.name),
                 ));
+            }
+        }
+        let mut context = Vec::new();
+        if !seats.is_empty() {
+            let Some(Value::Text(address)) = values.get("run") else {
+                return Err(error(field, format!("{head} needs run \"Swarm.Seat\"")));
+            };
+            let seat = seats
+                .get(address)
+                .ok_or_else(|| error(field, format!("unknown seat {address}")))?;
+            context.extend([
+                ("org", record.name.as_str()),
+                ("swarm", seat.swarm),
+                ("mission", seat.intent),
+                ("seat", seat.name),
+                ("character", seat.character),
+            ]);
+            if !values.contains_key("profile") {
+                for setting in &seat.settings {
+                    values.entry(&setting.name).or_insert(&setting.value);
+                }
             }
         }
         if !values.contains_key("profile") {
@@ -1277,9 +1422,38 @@ fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
             [id] => Ok(*id),
             _ => Err(error(field, format!("{head} needs one {key} ID"))),
         };
-        let mut context = Vec::new();
+        let run = id("run")?;
+        let mut needs = if values.contains_key("needs") {
+            texts("needs")?
+        } else {
+            Vec::new()
+        };
+        match values.get("feed") {
+            Some(Value::Block(source)) => {
+                if source.len() > 32768 || load(source).is_err() {
+                    return Err(error(
+                        field,
+                        format!("{head} needs one valid Den record up to 32 KiB"),
+                    ));
+                }
+                context.push(("feed", source.as_str()));
+            }
+            Some(Value::Text(port)) => {
+                if !needs.contains(&port.as_str()) {
+                    needs.push(port)
+                }
+                context.push(("feed_from", port.as_str()));
+            }
+            Some(_) => {
+                return Err(error(
+                    field,
+                    format!("{head} needs a Den block or quoted output port"),
+                ));
+            }
+            None => {}
+        }
         for &key in values.keys() {
-            if !matches!(key, "run" | "needs" | "gives" | "check") {
+            if !matches!(key, "run" | "needs" | "gives" | "check" | "feed") {
                 context.push((key, id(key)?));
             }
         }
@@ -1287,12 +1461,8 @@ fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
             subscription: None,
             context,
             name: head,
-            run: id("run")?,
-            needs: if values.contains_key("needs") {
-                texts("needs")?
-            } else {
-                Vec::new()
-            },
+            run: seats.get(run).map_or(run, |s| s.role),
+            needs,
             gives: texts("gives")?,
             check: id("check")?,
         };
@@ -1328,6 +1498,13 @@ fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
             let producer = outputs
                 .get(*input)
                 .ok_or_else(|| error(field, format!("unknown output {input}")))?;
+            if step.context.contains(&("feed_from", *input)) && steps[*producer].1.gives.len() != 1
+            {
+                return Err(error(
+                    field,
+                    format!("feed {input} needs a producer with exactly one output"),
+                ));
+            }
             consumers[*producer].push(i);
         }
     }

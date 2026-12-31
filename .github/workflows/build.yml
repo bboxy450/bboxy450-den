@@ -31,7 +31,7 @@ jobs:
           binary = pathlib.Path("target/release/e-den${{ runner.os == 'Windows' && '.exe' || '' }}")
           with ZipFile("e-den-${{ matrix.name }}.zip","w",ZIP_DEFLATED) as out:
               out.write(binary, binary.name)
-              for name in ("HARNESS-NOTICE","HARNESS-LICENSE","Studio.den","Releases.den","Moon.den","LICENSE","LICENSE-MIT","LICENSE-APACHE","NOTICE","README.md","SKILL.md","ATTRIBUTION.md"):
+              for name in ("HARNESS-NOTICE","HARNESS-LICENSE","Studio.den","Observatory.den","Releases.den","Moon.den","LICENSE","LICENSE-MIT","LICENSE-APACHE","NOTICE","README.md","SKILL.md","ATTRIBUTION.md"):
                   out.write(name)
       - uses: actions/upload-artifact@v4
         with:
