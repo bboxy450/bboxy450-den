@@ -217,6 +217,13 @@ Start from the project's .bboxy. Preserve existing files. Use den_check and den_
 
 For an interactive report on any subject run e-den distill for instructions. Write linked Den recipes then run e-den distill SUBJECT --out atlas.html to render the map offline.
 
+Select a record to inspect each link’s source line, mode, request and exact
+target. Keep linked .den files in one folder. A missing target stops the
+build. In body text, [[Mix.den]], [[Mix]] and a unique [[title]] are
+citations only. The terminal reports missing and ambiguous citations with up
+to ten locations. File history distinguishes event and snapshot dates and
+labels samples with the number of additional distinct sources per kind.
+
 Start with orient and knowledge_orient. Paths are relative to the current project's .bboxy.
 Use knowledge_list, knowledge_fetch and knowledge_write for new Den records. Existing files are preserved.
 Use task_create with name, title, brief and verify. Use task_list and task_status to inspect work.
