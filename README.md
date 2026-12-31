@@ -19,23 +19,7 @@ The fields `prompt`, `spec`, `goal`, `concern`, `resource`, `access`, `cloud`, `
 
 ## Choose a provider
 
-Run `e-den graph Anthropic.den` to inspect the resolved steps offline. With a local direct Anthropic API profile named `anthropic-opus`, `e-den Anthropic.den --json` sends one ping. API charges apply. Keep the API key in the harness profile, outside the grimoire.
-
-```den
-module examples.Anthropic
-grimoire Anthropic {
-  intent "Confirm the direct provider works. Do not call tools."
-  profile "anthropic-opus"
-  model "claude-opus-5-5"
-  effort "low"
-  step Ping {
-    run "Executor"
-    prompt "Respond with exactly EDEN_OK and nothing else."
-    gives "reply"
-    check "The reply is EDEN_OK."
-  }
-}
-```
+Set `profile`, `model` and `effort` on a grimoire or an individual step. Inspect the resolved settings offline with `e-den graph Studio.den`. Direct API calls can incur charges. Keep API keys in the local harness profile.
 
 A step inherits the grimoire settings. It can replace the model or effort individually. Declaring a profile on the step resets both to the selected profile’s defaults, even if you repeat the name. A standalone task accepts the same fields. A CLI `--profile` replaces the selected name only. Model overrides require direct profiles. Effort goes to Anthropic as `output_config.effort` and accepts `low`, `medium`, `high`, `xhigh` or `max` subject to model support. Omit it for the provider default. ACP steps use their own profile settings. No profile file is rewritten.
 

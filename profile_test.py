@@ -10,7 +10,19 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 exe = Path(sys.argv[1]).resolve()
-sample = Path(__file__).with_name("Anthropic.den").read_text()
+sample = """module tests.Profiles
+grimoire Profiles {
+  intent "Test profile inheritance."
+  profile "anthropic-opus"
+  model "mock-v1"
+  effort "low"
+  step Ping {
+    run "Executor"
+    gives "reply"
+    check "The reply is EDEN_OK."
+  }
+}
+"""
 seen = []
 
 
@@ -83,12 +95,12 @@ with tempfile.TemporaryDirectory(dir="/tmp" if os.name == "posix" else None) as 
         file.write_text(source)
         return json.loads(call("graph", file.name))["nodes"][0]["steps"][0]
 
-    assert step(sample)["model"] == "claude-opus-5-5"
+    assert step(sample)["model"] == "mock-v1"
     override = sample.replace('run "Executor"', 'run "Executor"\n    effort "medium"\n    model "mock-v2"')
     assert step(override)["effort"] == "medium"
     other = step(sample.replace('run "Executor"', 'run "Executor"\n    profile "other"'))
     assert other["profile"] == "other" and "model" not in other and "effort" not in other
-    for bad in [sample.replace('"low"', '"fast"'), sample.replace('model "claude-opus-5-5"', 'model "bad id"'),
+    for bad in [sample.replace('"low"', '"fast"'), sample.replace('model "mock-v1"', 'model "bad id"'),
                 sample.replace('profile "anthropic-opus"', ''), override.replace('"medium"', '"wrong"')]:
         file.write_text(bad)
         call("check", file.name, expected=1)
