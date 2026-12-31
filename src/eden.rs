@@ -1,5 +1,6 @@
 // Electric Den https://github.com/bboxy450/bboxy450-den
 // Keep credit attached https://github.com/bboxy450/bboxy450-den/blob/main/ATTRIBUTION.md
+mod snapshot;
 use bboxy450_den::Record;
 use serde_json::{Value, json};
 use std::{
@@ -295,7 +296,12 @@ impl Host {
         }
         Ok(answer)
     }
-    fn launch(&self, r: &Record, input: Option<String>, produces: bool) -> Result<String, String> {
+    fn launch(
+        &self,
+        r: &Record,
+        input: Option<String>,
+        produces: bool,
+    ) -> Result<(String, String), String> {
         let role = field(r, "role")?;
         let brief = r
             .fields
@@ -327,16 +333,13 @@ impl Host {
             }
             parse(&answer).map_err(|e| format!("invalid Den output: {e}"))?;
         }
-        if !self.json {
-            let _ = writeln!(io::stdout().lock(), "{answer}");
-        }
         for (i, part) in answer.chars().collect::<Vec<_>>().chunks(1800).enumerate() {
             crate::local::call(
                 "message_send",
                 &json!({"text":format!("{} ({role}) #{} {}",r.name,i+1,part.iter().collect::<String>())}),
             )?;
         }
-        Ok(answer)
+        Ok((answer, snapshot::request(&prompt, &self.flags)))
     }
 }
 
@@ -366,10 +369,12 @@ pub fn run(args: Vec<String>) -> Result<bool, String> {
     let input = args.next().ok_or("expected a prompt or file")?;
     let mut output = None;
     let mut json = false;
+    let mut replay = None;
     let mut flags = vec![];
     while let Some(opt) = args.next() {
         match opt.as_str() {
             "--json" => json = true,
+            "--replay" if replay.is_none() => replay = Some(args.next().ok_or("missing run ID")?),
             "--out" => output = Some(args.next().ok_or("missing output path")?),
             "--profile" | "--scripted" => {
                 flags.push(opt);
@@ -377,6 +382,12 @@ pub fn run(args: Vec<String>) -> Result<bool, String> {
             }
             _ => return Err(format!("unknown option {opt}")),
         }
+    }
+    if let Some(run) = replay {
+        if !input.ends_with(".den") || output.is_some() || !flags.is_empty() {
+            return Err("use e-den FILE.den --replay RUN [--json]".into());
+        }
+        return snapshot::replay(&run, &fs::read_to_string(&input).map_err(error)?, json);
     }
     let id = format!(
         "R{}",
@@ -448,6 +459,7 @@ pub fn run(args: Vec<String>) -> Result<bool, String> {
     let mut done = std::collections::HashSet::new();
 
     let mut failure = None;
+    let mut snapshot = snapshot::Snapshot::default();
     let mut saved = 0;
     // Jobs are append-only. Route answers by exact run-local task name,
     // including the event suffix, and drop each input when its turn starts.
@@ -514,13 +526,13 @@ pub fn run(args: Vec<String>) -> Result<bool, String> {
             }
             let stopping = std::path::Path::new(&format!(".bboxy/{prefix}/stop.den")).is_file();
             if !stopping && failure.is_none() {
-                for j in &mut jobs {
+                for (index, j) in jobs.iter_mut().enumerate() {
                     if running.len() >= 4 {
                         break;
                     }
                     let name = &j.record.name;
                     if done.contains(name)
-                        || running.iter().any(|(n, _)| n == name)
+                        || running.iter().any(|(n, _, _)| n == name)
                         || !j.needs.iter().all(|n| done.contains(n))
                     {
                         continue;
@@ -534,6 +546,7 @@ pub fn run(args: Vec<String>) -> Result<bool, String> {
                     let h = &host;
                     running.push((
                         name.clone(),
+                        index,
                         scope.spawn(move || h.launch(&task, input, produces)),
                     ));
                 }
@@ -546,10 +559,17 @@ pub fn run(args: Vec<String>) -> Result<bool, String> {
                     return Ok(());
                 }
             }
-            if let Some(i) = running.iter().position(|(_, handle)| handle.is_finished()) {
-                let (name, handle) = running.swap_remove(i);
+            if let Some(i) = running
+                .iter()
+                .position(|(_, _, handle)| handle.is_finished())
+            {
+                let (name, index, handle) = running.swap_remove(i);
                 match handle.join().map_err(|_| "worker panicked")? {
-                    Ok(answer) => {
+                    Ok((answer, prompt)) => {
+                        snapshot.record(&prefix, &jobs[index], &prompt, &answer)?;
+                        if !host.json {
+                            let _ = writeln!(io::stdout().lock(), "{answer}");
+                        }
                         if let Some(indices) = readers.remove(&name) {
                             for index in indices {
                                 jobs[index].input = Some(answer.clone());
@@ -564,5 +584,6 @@ pub fn run(args: Vec<String>) -> Result<bool, String> {
             }
         }
     })?;
+    snapshot.finish(&prefix, &source, &jobs)?;
     Ok(true)
 }

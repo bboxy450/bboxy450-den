@@ -3,6 +3,7 @@
 mod den_inbox;
 mod dispatch;
 mod subscription;
+mod snapshot;
 use bbt_yarn::model::corpus::export;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = std::path::Path::new("target/formal");
@@ -15,6 +16,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (dispatch::BrokenDispatch::model(), "safety"),
         (dispatch::Handoff::model(), "pass"),
         (dispatch::BrokenHandoff::model(), "safety"),
+        (snapshot::Snapshot::model(), "pass"),
+        (snapshot::BrokenSnapshot::model(), "safety"),
         (subscription::Subscription::model(), "pass"),
         (subscription::BrokenSubscription::model(), "safety"),
     ] {

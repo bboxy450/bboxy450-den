@@ -34,6 +34,37 @@ record up to 32 KiB. Invalid replies stop the handoff. A feed stays within its
 subscription. Ordinary `needs` still orders work without requiring a Den reply.
 The checker validates structure. Each team remains responsible for checking claims.
 
+## Replay a completed run
+
+```sh
+e-den Observatory.den
+# Use the run directory printed on stderr. Substitute its R-number below.
+e-den Observatory.den --replay R123
+e-den Observatory.den --replay R123 --json
+```
+
+A normal run always starts fresh. In `.bboxy/runs/R…/`, `start.den` is the
+source snapshot, `tasks/` holds resolved instructions and `outputs/` holds
+each final answer as a Den recipe. Keep this directory private. Answers can
+contain sensitive material. The final `compiled.den` links these records and
+stores the source digest, dependency edges, per-turn input and result digests,
+and answer order. Each input digest includes the resolved task, a hash of
+the launch prompt and CLI flags, and parent result hashes. A changed upstream
+result therefore changes downstream input identities. Records, including
+the compiled index, have the existing 1 MiB limit. An interrupted or failed
+run can have partial files without a completed index.
+
+Replay checks the exact source, saved tasks and answers before emitting
+any output. It never opens a provider, executes tools or publishes messages.
+It returns recorded answers in completion order. With `--json` it returns
+the graph and ordered answers instead of the live harness event stream.
+It fails closed on a missing snapshot or a checksum mismatch.
+
+This is explicit reuse of a trusted local run. Checksums detect accidental
+changes. They do not authenticate the writer. Provider defaults, external
+resources and tool side effects can change independently of Den. A fresh run
+can produce a different answer. Replay neither rechecks the world nor restores it.
+
 ## How the graph runs
 
 A Grimoire step names its role with `run` and may select a local harness profile (including a configured ACP profile) with `profile "codex"`. A command-line `--profile` overrides it. Each step becomes a task under `.bboxy/runs/<run>/tasks/`. The host starts up to four independent roles concurrently. A dependent step waits for its predecessors to finish and write their answers into the shared project inbox. A task file can also run on its own.

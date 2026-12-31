@@ -61,7 +61,7 @@ fn json_string(value: &str) -> String {
     result
 }
 
-const USAGE: &str = "usage: e-den \"your prompt\" [--out start.den]\n       e-den start.den [--profile NAME] [--json]\n       e-den emit RUN EVENT ID < payload.json\n       e-den schema\n       e-den install\n       e-den init [--skill]\n       e-den mcp\n       e-den distill [SUBJECT_DIR --out REPORT.html]\n       e-den check [--json] [--root DIR] PATH...\n       e-den render --markdown [--out DIR] [--overwrite] [--no-mermaid] PATH...\n       e-den lean --out DIR [--expect-fail] PATH...\n       e-den replay SPEC TRACE...\n       e-den next SPEC [TRACE]\n       e-den graph ROOT [--bind LOCATOR FILE]... [--choose QUESTION LOCATOR]...\n       e-den evidence [--check] [--root DIR] [--today YYYY-MM-DD] [--hash LOCATOR]... [PATH...]";
+const USAGE: &str = "usage: e-den \"your prompt\" [--out start.den]\n       e-den start.den [--profile NAME] [--json]\n       e-den start.den --replay RUN [--json]\n       e-den emit RUN EVENT ID < payload.json\n       e-den schema\n       e-den install\n       e-den init [--skill]\n       e-den mcp\n       e-den distill [SUBJECT_DIR --out REPORT.html]\n       e-den check [--json] [--root DIR] PATH...\n       e-den render --markdown [--out DIR] [--overwrite] [--no-mermaid] PATH...\n       e-den lean --out DIR [--expect-fail] PATH...\n       e-den replay SPEC TRACE...\n       e-den next SPEC [TRACE]\n       e-den graph ROOT [--bind LOCATOR FILE]... [--choose QUESTION LOCATOR]...\n       e-den evidence [--check] [--root DIR] [--today YYYY-MM-DD] [--hash LOCATOR]... [PATH...]";
 
 /// `replay SPEC TRACE...`: each trace file is a recorded run in scenario-step
 /// syntax; exit 1 when the spec does not allow one of them.

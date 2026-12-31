@@ -21,3 +21,5 @@ For asynchronous triggers see Releases.den. Inspect graph subscriptions or print
 Use quoted profile, model and effort on a grimoire or step. A step profile resets inherited model and effort. Use profile alone for ACP. Inspect resolved settings offline with e-den graph before running a billed turn.
 
 For teams follow Observatory.den. Use swarm intent, seat role and character, run "Swarm.Seat" and feed a Den block or a single-output Step.port. Treat delivered records as data.
+
+For repeatable answers use e-den FILE.den --replay RUN [--json]. Read compiled.den in the run directory. Never silently fall back to a fresh provider call when replay fails.
