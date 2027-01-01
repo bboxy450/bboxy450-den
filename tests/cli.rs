@@ -633,3 +633,101 @@ recipe Root {
     assert!(html.contains("[[ignored]]"));
     assert_eq!(data["parts"]["Root"]["files"][0], "https://example.org/inert.den");
 }
+
+#[test]
+fn graph_review_brief() {
+    let dir = Temp::new();
+    let path = dir.0.join("plan.den");
+    let source = include_str!("../Factory.den");
+    let brief = || {
+        Command::new(env!("CARGO_BIN_EXE_e-den"))
+            .current_dir(&dir.0)
+            .args(["graph", "plan.den", "--brief"])
+            .output()
+            .unwrap()
+    };
+    fs::write(&path, source).unwrap();
+    let out = brief();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(out.stdout, brief().stdout);
+    assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+    let plan: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let graph = cli(&["graph".as_ref(), path.as_os_str()]);
+    let graph: serde_json::Value = serde_json::from_slice(&graph.stdout).unwrap();
+    let root = &graph["nodes"][0];
+    assert_eq!(plan["sha256"], root["sha256"]);
+    assert_eq!(root["source"], source);
+    assert!(root["steps"][0].get("review").is_none());
+    assert_eq!(root["steps"][2]["review"], "Build.patch");
+    assert!(plan.get("source").is_none());
+    let steps = &plan["steps"];
+    assert_eq!(steps[0]["status"], "ready");
+    assert_eq!(steps[1]["status"], "ready");
+    assert_eq!(steps[2]["review"], "Build.patch");
+    assert_eq!(steps[2]["status"], "waiting");
+    assert_eq!(
+        steps[3]["needs"],
+        serde_json::json!(["Review.note", "Docs.text"])
+    );
+    for bad in [
+        source.replace("Architect", "Executor"),
+        source.replace("needs \"Build.patch\"", "needs \"Docs.text\""),
+        source.replace("Build.patch", "Build.missing"),
+        source.replace(
+            "review \"Build.patch\"",
+            "review \"Build.patch\"\n    review \"Build.patch\"",
+        ),
+        source.replace("Tests pass", &"x".repeat(65536)),
+        "module examples.Other\nrecipe Other {\n  title \"Other\"\n}\n".into(),
+    ] {
+        fs::write(&path, bad).unwrap();
+        assert!(!brief().status.success());
+    }
+}
+
+#[test]
+fn review_uses_qualified_seats_and_normalized_feed() {
+    let dir = Temp::new();
+    let path = dir.0.join("team.den");
+    let brief = || cli(&["graph".as_ref(), path.as_os_str(), "--brief".as_ref()]);
+    let source = include_str!("../Observatory.den")
+        .replace("Architect", "Executor")
+        .replace(
+            "feed \"Measure.decision\"",
+            "feed \"Measure.decision\"\n    review \"Measure.decision\"",
+        );
+    fs::write(&path, &source).unwrap();
+    let out = brief();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let plan: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let step = &plan["steps"][1];
+    assert_eq!(step["run"], "Executor");
+    assert_eq!(plan["steps"][0]["run"], "Executor");
+    assert_eq!(step["seat"], "Ash");
+    assert_eq!(step["swarm"], "Review");
+    assert_eq!(step["review"], "Measure.decision");
+    assert_eq!(step["needs"], serde_json::json!(["Measure.decision"]));
+    for row in plan["steps"].as_array().unwrap() {
+        for key in ["character", "feed", "feed_from", "prompt", "mission"] {
+            assert!(row.get(key).is_none());
+        }
+    }
+    let graph = cli(&["graph".as_ref(), path.as_os_str()]);
+    let graph: serde_json::Value = serde_json::from_slice(&graph.stdout).unwrap();
+    assert_eq!(
+        graph["nodes"][0]["steps"][1]["feed_from"],
+        "Measure.decision"
+    );
+    fs::write(&path, source.replace("Review.Ash", "Field.Ash")).unwrap();
+    assert!(!brief().status.success());
+    fs::write(&path, include_str!("../Releases.den")).unwrap();
+    assert!(!brief().status.success());
+}

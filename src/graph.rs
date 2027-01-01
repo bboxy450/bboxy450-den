@@ -145,8 +145,11 @@ impl Graph {
                 let json = steps
                     .iter()
                     .map(|step| {
+                        let review = step.review
+                            .map(|port| format!(r#","review":{}"#, quote(port)))
+                            .unwrap_or_default();
                         format!(
-                            r#"{{"name":{},"run":{},"needs":[{}],"gives":[{}],"check":{}{}}}"#,
+                            r#"{{"name":{},"run":{},"needs":[{}],"gives":[{}],"check":{}{review}{}}}"#,
                             quote(step.name),
                             quote(step.run),
                             ports(&step.needs),

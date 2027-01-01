@@ -1,0 +1,29 @@
+// bboxy450-den https://github.com/bboxy450/bboxy450-den
+// Keep credit attached https://github.com/bboxy450/bboxy450-den/blob/main/ATTRIBUTION.md
+module examples.Factory
+grimoire Factory {
+  intent "Review a patch while the release notes are prepared."
+  step Build {
+    run "Executor"
+    gives "patch"
+    check "Tests pass"
+  }
+  step Docs {
+    run "Creativity"
+    gives "text"
+    check "Describe the change"
+  }
+  step Review {
+    run "Architect"
+    needs "Build.patch"
+    review "Build.patch"
+    gives "note"
+    check "Identify the tested revision"
+  }
+  step Join {
+    run "Oracle"
+    needs "Review.note", "Docs.text"
+    gives "bundle"
+    check "Include both reports"
+  }
+}

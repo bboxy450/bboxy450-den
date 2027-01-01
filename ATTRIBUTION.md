@@ -337,3 +337,5 @@ The implementation and tests are original to bboxy450-singularity.
 The retired First Stroke example was project-owned. Its drawing used the Singularity canvas action format and bboxy450-servitor ABI. The one-brush exercise was inspired by Vesper Greywind’s Singularity proposal of 2026-12-20.
 
 `tests/slots.den` — Copied from [Singularity’s public slots example](https://github.com/bboxy450/bboxy450-singularity/blob/93db52c77be2383172ad9d827a6f8f25f779bd47/docs/den/public/slots.den).
+
+Den review plans — Inspired by i247 compact briefings and review metadata https://github.com/maddevsio/i247/tree/7021860a5aadbb1faf83447d8021cb86cdaf4c2b. Keep the credit attached.

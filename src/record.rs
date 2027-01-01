@@ -1173,6 +1173,7 @@ pub struct Step<'a> {
     pub context: Vec<(&'a str, &'a str)>,
     pub name: &'a str,
     pub run: &'a str,
+    pub review: Option<&'a str>,
     pub needs: Vec<&'a str>,
     pub gives: Vec<&'a str>,
     pub check: &'a str,
@@ -1345,6 +1346,7 @@ fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
             if !matches!(
                 f.name.as_str(),
                 "run"
+                    | "review"
                     | "feed"
                     | "needs"
                     | "gives"
@@ -1452,16 +1454,27 @@ fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
             }
             None => {}
         }
+        let review = values
+            .contains_key("review")
+            .then(|| id("review"))
+            .transpose()?;
+        if review.is_some_and(|port| !needs.contains(&port)) {
+            return Err(error(
+                field,
+                format!("{head} must list its review port in needs"),
+            ));
+        }
         for &key in values.keys() {
-            if !matches!(key, "run" | "needs" | "gives" | "check" | "feed") {
+            if !matches!(key, "run" | "review" | "needs" | "gives" | "check" | "feed") {
                 context.push((key, id(key)?));
             }
         }
         let step = Step {
+            review,
             subscription: None,
             context,
             name: head,
-            run: seats.get(run).map_or(run, |s| s.role),
+            run,
             needs,
             gives: texts("gives")?,
             check: id("check")?,
@@ -1505,13 +1518,24 @@ fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
                     format!("feed {input} needs a producer with exactly one output"),
                 ));
             }
+            if step.review == Some(*input) && steps[*producer].1.run == step.run {
+                return Err(error(
+                    field,
+                    format!("{} cannot review its own run on {input}", step.name),
+                ));
+            }
             consumers[*producer].push(i);
         }
     }
     let mut ordered = Vec::new();
     let mut steps: Vec<_> = steps.into_iter().map(Some).collect();
     while let Some(i) = ready.pop_first() {
-        ordered.push(steps[i].take().unwrap().1);
+        // Compare qualified seat identities before lowering them to dispatch roles.
+        let mut step = steps[i].take().unwrap().1;
+        if let Some(seat) = seats.get(step.run) {
+            step.run = seat.role;
+        }
+        ordered.push(step);
         for &j in &consumers[i] {
             remaining[j] -= 1;
             if remaining[j] == 0 {

@@ -813,3 +813,26 @@ recipe Light {
   attachment "refs/rhythm.svg"
 }
 ```
+
+## Review a plan offline
+
+Run `e-den graph Factory.den --brief` from this directory.
+[Factory.den](Factory.den) starts Build and Docs independently. Review waits for
+Build.patch. Join waits for Review.note and Docs.text. The JSON lists steps in
+dependency order with initial status and the root source SHA-256. It omits
+source and execution context. Plans over 64 KiB are rejected without truncation.
+No step runs. Omit `--brief` for the full graph.
+
+`review "Build.patch"` marks one existing input for review. It adds no dependency
+and certifies neither human independence nor approval. Use a different qualified
+seat (roles may match) or, without a roster, a different `run` ID. Subscription
+plans require events and cannot use this static brief.
+
+In Factory, `needs "Build.patch"` orders the work. To deliver the checked
+record to Review, replace that line and the review annotation with this pair.
+The existing single-output feed supplies the dependency.
+
+```den
+    feed "Build.patch"
+    review "Build.patch"
+```
